@@ -4,6 +4,7 @@ import { extractPalette } from './palette';
 import { computeStats, downsampleRGBA, percentileOf, quantileAt } from './stats';
 import { vibeTags } from './tags';
 import { analyzeTexture, lumaPlane } from './texture';
+import { trimBorders } from './borders';
 import { resamplePoints } from './transfer/sot';
 import {
   HUE_BANDS, ZONES,
@@ -14,14 +15,14 @@ export const ANALYSIS_EDGE = 512;
 
 /** Statistics + sample of an image, for use as a transfer *source* (adaptive mode). */
 export function analyzeSource(img: RGBAImage, maxEdge = 384): { stats: LabStats; sample: Float32Array } {
-  const small = downsampleRGBA(img.data, img.width, img.height, maxEdge);
+  const small = trimBorders(downsampleRGBA(img.data, img.width, img.height, maxEdge));
   const lab = rgbaToLab(small.data);
   return { stats: computeStats(lab), sample: resamplePoints(lab, Math.min(4096, lab.length / 3), 3) };
 }
 
 /** Full reference analysis → LookAnalysis. */
 export function analyzeReference(img: RGBAImage): LookAnalysis {
-  const small = downsampleRGBA(img.data, img.width, img.height, ANALYSIS_EDGE);
+  const small = trimBorders(downsampleRGBA(img.data, img.width, img.height, ANALYSIS_EDGE));
   const lab = rgbaToLab(small.data);
   const stats = computeStats(lab);
   const sample = resamplePoints(lab, Math.min(4096, lab.length / 3), 3);

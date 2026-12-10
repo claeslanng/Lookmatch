@@ -64,6 +64,8 @@ test('save looks, persist across reloads, rename, reorder, delete with undo', as
   await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2 - rowH - 10, { steps: 8 });
   await page.mouse.up();
   await expect(page.getByTestId('look-name').first()).toHaveText('Blue hour');
+  // Wait for the new order to reach IndexedDB before reloading.
+  await expect.poll(() => storedOrder(page)).toEqual(['Blue hour', 'Golden hour']);
   await page.reload();
   await openLibrary(page);
   expect(await names(page)).toEqual(['Blue hour', 'Golden hour']);
@@ -186,3 +188,21 @@ test('library on a phone: big targets, nothing overflows', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: 'test-results/library-iphone.png' });
 });
+
+/** Look names in IndexedDB, sorted by their saved order. */
+function storedOrder(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const req = indexedDB.open('lookmatch');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const all = req.result.transaction('looks').objectStore('looks').getAll();
+          all.onsuccess = () => {
+            req.result.close();
+            resolve((all.result as { name: string; order: number }[]).sort((a, b) => a.order - b.order).map((l) => l.name));
+          };
+        };
+      }),
+  );
+}
