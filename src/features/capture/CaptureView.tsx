@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Renderer } from '../../gl/Renderer';
 import { deliver, isTouchDevice } from '../../io/export';
 import { ACCEPT } from '../../io/decode';
-import { applyLook, renderParams, setReferenceFromUrl } from '../../state/actions';
+import { applyLook, renderParams } from '../../state/actions';
 import { get, set, toast, useStore } from '../../state/store';
-import { SAMPLE_REFS } from '../../samples';
 import { Slider } from '../../ui/Slider';
 import { IconFlip, IconLayers, Spinner, IconCamera } from '../../ui/icons';
 import { ABButton } from '../controls/CompareButtons';
@@ -190,7 +189,7 @@ export function CaptureView() {
       // Shutter saves what you see: the look, or the original when B is showing.
       const mask = liveMask.current?.current;
       const regions = l.bgTarget && mask ? { background: l.bgTarget, mask } : null;
-      const shot = await shootLive(r, c.video, c.track, l.target, s.bypass ? { ...p, intensity: 0 } : p, prefs.saveOriginal && !s.bypass, regions);
+      const shot = await shootLive(r, c.video, c.track, l.target, s.bypass ? { ...p, intensity: 0, vignette: 0, grain: 0, bloom: 0 } : p, prefs.saveOriginal && !s.bypass, regions);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
@@ -410,13 +409,21 @@ const GridGlyph = () => (
   </svg>
 );
 
-/** Saved looks, then the samples; tap to switch. */
+/** Your saved looks; tap to switch. */
 function LookCarousel() {
   const looks = useStore((s) => s.looks);
   const refId = useStore((s) => s.reference?.id);
-  const busy = useStore((s) => s.referenceBusy);
   const item = (active: boolean) =>
     `relative size-14 shrink-0 overflow-hidden rounded-full border-2 transition-[border-color,transform] duration-200 active:scale-95 ${active ? 'border-accent' : 'border-transparent'}`;
+  if (!looks.length) {
+    return (
+      <div className="py-3 text-center text-[13px] text-white/60" data-testid="look-carousel-empty">
+        Save a look in{' '}
+        <button className="font-medium text-white underline underline-offset-2" onClick={() => set({ mode: 'match' })}>Match</button>{' '}
+        to use it here.
+      </div>
+    );
+  }
   return (
     <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 py-3 [scrollbar-width:none]" data-testid="look-carousel">
       {looks.map((l) => (
@@ -425,17 +432,6 @@ function LookCarousel() {
           <span className="max-w-16 truncate text-[11px] text-white/70">{l.name}</span>
         </button>
       ))}
-      {SAMPLE_REFS.map((s) => (
-        <button key={s.id} onClick={() => void setReferenceFromUrl(s.url, s.name, s.id)} className="flex shrink-0 snap-center flex-col items-center gap-1"
-          data-testid={`carousel-sample-${s.id}`} aria-pressed={refId === s.id}>
-          <span className={item(refId === s.id)}>
-            <img src={s.url} alt="" className="size-full object-cover" />
-            {busy && refId !== s.id && <span className="sr-only">Loading</span>}
-          </span>
-          <span className="max-w-16 truncate text-[11px] text-white/70">{s.name}</span>
-        </button>
-      ))}
-      {!looks.length && !refId && <span className="sr-only">Pick a look</span>}
     </div>
   );
 }
