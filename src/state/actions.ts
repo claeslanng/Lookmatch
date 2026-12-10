@@ -8,6 +8,7 @@ import { getRenderer } from './rendererRegistry';
 import { activePhoto, get, set, toast, type Photo } from './store';
 import { defaultParamsFor } from '../engine/look';
 import { detectContent } from '../engine/borders';
+import { maskTexture, segmentImage } from '../seg/segmenter';
 
 const PREVIEW_EDGE = 2048;
 let uid = 0;
@@ -31,15 +32,18 @@ export async function setReference(file: Blob, name: string, id = newId('ref')) 
     releaseReference();
     const intensity = get().params.intensity;
     lutCache.clear();
+    const keep = get().params;
     set({
       reference: {
         id, name: name.replace(/\.[^.]+$/, ''), url, blob, analysis,
         palette: analysis.palette, tags: analysis.tags, grainSize: analysis.texture.grainSize,
       },
-      params: { ...defaultParamsFor(analysis), intensity, skinProtect: get().params.skinProtect, skinStrength: get().params.skinStrength },
+      params: { ...defaultParamsFor(analysis), intensity, skinProtect: keep.skinProtect, skinStrength: keep.skinStrength, regions: keep.regions },
     });
-    bmp.close?.();
+    if (display !== bmp) bmp.close?.();
     void refreshLut();
+    // Smart regions: find the person in the background; the plain look is already showing.
+    void addReferenceRegions(id, display).finally(() => display.close?.());
   } catch (e) {
     toast(`Couldn't read that image: ${errorText(e)}`);
   } finally {
@@ -80,9 +84,68 @@ export function applyLook(look: Look) {
       grainSize: look.analysis?.texture.grainSize ?? 0.3,
       lookId: look.id,
     },
-    params: { ...look.defaults, adaptive: look.analysis ? look.defaults.adaptive : false },
+    params: { ...look.defaults, adaptive: look.analysis ? look.defaults.adaptive : false, regions: look.defaults.regions ?? true },
   });
   void refreshLut(0);
+  // Looks saved before Smart regions: find the person in the saved reference image.
+  if (look.analysis && !look.analysis.regions && look.thumbnail) {
+    void decodeImage(look.thumbnail).then((bmp) => addReferenceRegions(look.id, bmp)).catch(() => undefined);
+  }
+}
+
+const regionsOn = () => get().params.regions !== false;
+
+/** Find the person in the reference and add per-region statistics to its analysis. */
+async function addReferenceRegions(id: string, img: ImageBitmap) {
+  const current = () => get().reference?.id === id;
+  if (!regionsOn() || !get().reference?.analysis) return;
+  const mark = (regionState: 'finding' | 'found' | 'none' | 'error') => {
+    if (current()) set((s) => ({ reference: s.reference && { ...s.reference, regionState } }));
+  };
+  mark('finding');
+  try {
+    const mask = await segmentImage(img);
+    if (!current()) return;
+    if (!mask) return mark('none');
+    const px = pixelsOf(img, 512);
+    const withRegions = await engine().analyzeReference({ data: px.data, width: px.width, height: px.height }, mask);
+    if (!current() || !withRegions.regions) return mark(withRegions.regions ? 'found' : 'none');
+    lutCache.clear();
+    set((s) => ({ reference: s.reference && { ...s.reference, analysis: { ...s.reference.analysis!, regions: withRegions.regions }, regionState: 'found' } }));
+    void refreshLut(0);
+  } catch (e) {
+    console.warn('Smart regions (reference):', e);
+    mark('error');
+  }
+}
+
+/** Find the person in a photo: mask for the shader, per-region statistics for the LUTs. */
+async function addPhotoRegions(id: string) {
+  const photo = get().photos.find((p) => p.id === id);
+  if (!photo || !regionsOn() || photo.mask || photo.regionState === 'finding') return;
+  const update = (patch: Partial<Photo>) => set((s) => ({ photos: s.photos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+  update({ regionState: 'finding' });
+  try {
+    const mask = await segmentImage(photo.preview);
+    if (!mask) return update({ regionState: 'none' });
+    const px = pixelsOf(photo.preview, 384);
+    const source = await engine().analyzeSource({ data: px.data, width: px.width, height: px.height }, mask);
+    update({ mask, source, regionState: source.regions ? 'found' : 'none' });
+    if (get().activeId === id) void refreshLut(0);
+  } catch (e) {
+    console.warn('Smart regions (photo):', e);
+    update({ regionState: 'error' });
+  }
+}
+
+/** Called when Smart regions is switched on: find people that weren't looked for yet. */
+export function ensureRegions() {
+  const s = get();
+  const ref = s.reference;
+  if (ref?.analysis && !ref.analysis.regions && ref.regionState !== 'finding' && ref.regionState !== 'none') {
+    void decodeImage(ref.blob).then((bmp) => addReferenceRegions(ref.id, bmp)).catch(() => undefined);
+  }
+  for (const p of s.photos) if (!p.mask && p.regionState !== 'none') void addPhotoRegions(p.id);
 }
 
 // ---------------- Photos ----------------
@@ -115,9 +178,11 @@ export async function addPhotos(files: (Blob & { name?: string })[]) {
       engine()
         .analyzeSource({ data: px.data, width: px.width, height: px.height })
         .then((source) => {
-          set((s) => ({ photos: s.photos.map((p) => (p.id === photo.id ? { ...p, source } : p)) }));
+          // Don't overwrite a region-aware analysis that finished first.
+          set((s) => ({ photos: s.photos.map((p) => (p.id === photo.id && !p.source?.regions ? { ...p, source } : p)) }));
           if (get().activeId === photo.id) void refreshLut();
         });
+      void addPhotoRegions(photo.id);
     } catch (e) {
       toast(`Couldn't open ${file.name ?? 'image'}: ${errorText(e)}`);
     }
@@ -157,25 +222,34 @@ export function removePhoto(id: string) {
 /** Params that change the LUT itself (everything else is a shader uniform). */
 function lutKey(params: LookParams, photo: Photo | null): string {
   const adaptive = params.adaptive && !!photo?.source;
-  return [adaptive ? photo!.id : 'portable', params.skinProtect ? params.skinStrength : 0, adaptive ? params.exposureMatch : ''].join('|');
+  const ref = get().reference;
+  const regions = adaptive && params.regions !== false && !!ref?.analysis?.regions && !!photo?.source?.regions && !!photo.mask;
+  return [adaptive ? photo!.id : 'portable', params.skinProtect ? params.skinStrength : 0, adaptive ? params.exposureMatch : '', regions ? 'R' : ''].join('|');
 }
 
-const lutCache = new Map<string, { lut: LutData; exposure: number | null }>();
+type BuiltLut = { lut: LutData; exposure: number | null; regions: { background: LutData; skin: LutData | null } | null };
+const lutCache = new Map<string, BuiltLut>();
 let lutSeq = 0;
 
-async function lutFor(params: LookParams, photo: Photo | null): Promise<{ lut: LutData; exposure: number | null }> {
+async function lutFor(params: LookParams, photo: Photo | null): Promise<BuiltLut> {
   const ref = get().reference;
   if (!ref) throw new Error('No reference');
-  if (!ref.analysis) return { lut: ref.fixedLut!, exposure: null };
+  if (!ref.analysis) return { lut: ref.fixedLut!, exposure: null, regions: null };
   const key = lutKey(params, photo);
   const hit = lutCache.get(key);
   if (hit) return hit;
-  let res: { lut: LutData; exposure: number | null };
-  if (params.adaptive && photo?.source) {
-    const r = await engine().buildAdaptive(ref.analysis, photo.source, params, 'high');
-    res = { lut: r.lut, exposure: r.info.exposure };
-  } else {
-    res = { lut: await engine().buildPortable(ref.analysis, params, 'high'), exposure: null };
+  let res: BuiltLut | null = null;
+  if (key.endsWith('|R') && photo?.source) {
+    const r = await engine().buildRegions(ref.analysis, photo.source, params, 'high');
+    if (r) res = { lut: r.person, exposure: r.exposure.person, regions: { background: r.background, skin: r.skin } };
+  }
+  if (!res) {
+    if (params.adaptive && photo?.source) {
+      const r = await engine().buildAdaptive(ref.analysis, photo.source, params, 'high');
+      res = { lut: r.lut, exposure: r.info.exposure, regions: null };
+    } else {
+      res = { lut: await engine().buildPortable(ref.analysis, params, 'high'), exposure: null, regions: null };
+    }
   }
   if (lutCache.size > 24) lutCache.delete(lutCache.keys().next().value!);
   lutCache.set(key, res);
@@ -193,8 +267,8 @@ export function refreshLut(delay = 60): Promise<void> {
       const seq = ++lutSeq;
       set({ lutBusy: true });
       try {
-        const { lut, exposure } = await lutFor(s.params, activePhoto(s));
-        if (seq === lutSeq) set({ lut, exposureUsed: exposure });
+        const { lut, exposure, regions } = await lutFor(s.params, activePhoto(s));
+        if (seq === lutSeq) set({ lut, regionLuts: regions, exposureUsed: exposure });
       } catch (e) {
         toast(`Couldn't build the look: ${errorText(e)}`);
       } finally {
@@ -230,7 +304,7 @@ async function renderPhotoFull(photo: Photo, format: ExportFormat): Promise<{ bl
   const renderer = getRenderer();
   if (!renderer) throw new Error('Renderer not ready');
   const s = get();
-  const { lut } = await lutFor(s.params, photo);
+  const { lut, regions } = await lutFor(s.params, photo);
   let bmp = await decodeImage(photo.file);
   let note: string | undefined;
   const max = renderer.maxTextureSize;
@@ -239,14 +313,18 @@ async function renderPhotoFull(photo: Photo, format: ExportFormat): Promise<{ bl
     note = `Exported at ${w}×${h} (this device's GPU limit).`;
     bmp = await resizeBitmap(bmp, max);
   }
-  const current = s.lut;
+  const current = { lut: renderer.currentLut, regions: renderer.currentRegions, mask: renderer.currentMask };
   renderer.setLut(lut);
+  renderer.setRegions(regions);
+  renderer.setMask(regions && photo.mask ? maskTexture(photo.mask) : null);
   try {
     const px = await renderer.renderFull(bmp, bmp.width, bmp.height, renderParams(s.params, { bypass: false, split: null, content: photo.content }));
     const enc = await encodePixels(px, bmp.width, bmp.height, format);
     return { blob: enc.blob, name: exportName(photo.name, s.reference?.name ?? 'look', format), note: note ?? enc.note };
   } finally {
-    if (current) renderer.setLut(current);
+    if (current.lut) renderer.setLut(current.lut);
+    renderer.setRegions(current.regions);
+    renderer.setMask(current.mask);
     bmp.close?.();
   }
 }

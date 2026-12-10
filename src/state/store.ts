@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import { DEFAULT_PARAMS, type Look, type LookAnalysis, type LookParams, type LutData, type PaletteColor } from '../engine/types';
+import { DEFAULT_PARAMS, type Look, type LookAnalysis, type LookParams, type LutData, type PaletteColor, type RegionMask, type RegionModels } from '../engine/types';
+
+/** Smart regions progress for one image: looking for a person, found one, none, or it failed. */
+export type RegionState = 'finding' | 'found' | 'none' | 'error';
 
 export interface Reference {
   id: string;
@@ -16,6 +19,7 @@ export interface Reference {
   grainSize: number;
   /** Set when this reference is a saved Look. */
   lookId?: string;
+  regionState?: RegionState;
 }
 
 export interface Photo {
@@ -28,7 +32,10 @@ export interface Photo {
   /** Downscaled bitmap for the live preview (≤ 2048 px). */
   preview: ImageBitmap;
   /** Lab statistics for adaptive mode; null until analysed. */
-  source: { stats: LookAnalysis['stats']; sample: Float32Array } | null;
+  source: { stats: LookAnalysis['stats']; sample: Float32Array; regions?: RegionModels } | null;
+  /** Person/skin mask (refined, preview size) when Smart regions found a person. */
+  mask?: RegionMask;
+  regionState?: RegionState;
   /** The picture inside any bars, top-down 0..1 (x, y, w, h); bars are left as they are. */
   content: [number, number, number, number];
 }
@@ -45,6 +52,8 @@ export interface AppState {
   params: LookParams;
   /** LUT currently on screen (adaptive for the active photo, or portable). */
   lut: LutData | null;
+  /** Smart regions: background and skin LUTs for the active photo (lut is then the person's). */
+  regionLuts: { background: LutData; skin: LutData | null } | null;
   lutBusy: boolean;
   exposureUsed: number | null;
   /** A/B: true shows the original. */
@@ -72,6 +81,7 @@ export const useStore = create<AppState>(() => ({
   photoBusy: false,
   params: { ...DEFAULT_PARAMS },
   lut: null,
+  regionLuts: null,
   lutBusy: false,
   exposureUsed: null,
   bypass: false,

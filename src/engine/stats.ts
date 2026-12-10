@@ -45,6 +45,9 @@ export function computeStats(lab: Float32Array): LabStats {
   const zoneSum = new Float64Array(ZONES * 2);
   const zoneSq = new Float64Array(ZONES);
   const zoneCount = new Float64Array(ZONES);
+  const zoneN = new Float64Array(ZONES);
+  const lumSum = new Float64Array(LUM_BINS * 2);
+  const lumW = new Float64Array(LUM_BINS);
   const bandChroma = new Float64Array(HUE_BANDS);
   const bandWeight = new Float64Array(HUE_BANDS);
   const w = new Float32Array(HUE_BANDS);
@@ -55,10 +58,21 @@ export function computeStats(lab: Float32Array): LabStats {
     const p = cdfAt(cdf, L);
     pct[i] = p;
     const z = Math.min(ZONES - 1, Math.floor(p * ZONES));
+    const C = Math.hypot(a, b);
+    // For the per-lightness tint (used by the transfer): a grade tints *everything*, neutrals
+    // included, while a saturated object (a blue jacket, a red wall) is content. Down-weighting
+    // saturated pixels makes it measure the grade rather than what happened to be in the picture.
+    // (zoneAB stays a plain mean: it describes the image for the tags.)
+    const wz = 1 / (1 + (C / 14) * (C / 14));
     zoneSum[z * 2] += a;
     zoneSum[z * 2 + 1] += b;
     zoneCount[z]++;
-    const C = Math.hypot(a, b);
+    zoneN[z]++;
+    // Same robust tint, binned by absolute lightness (tent weights, so it is continuous in L).
+    const fl = Math.min(LUM_BINS - 1 - 1e-6, Math.max(0, (L / 100) * (LUM_BINS - 1)));
+    const l0 = Math.floor(fl), t = fl - l0;
+    lumSum[l0 * 2] += a * wz * (1 - t); lumSum[l0 * 2 + 1] += b * wz * (1 - t); lumW[l0] += wz * (1 - t);
+    lumSum[l0 * 2 + 2] += a * wz * t; lumSum[l0 * 2 + 3] += b * wz * t; lumW[l0 + 1] += wz * t;
     if (C > 4) {
       hueBandWeights(hueDeg(a, b), w);
       for (let k = 0; k < HUE_BANDS; k++) {
@@ -74,7 +88,7 @@ export function computeStats(lab: Float32Array): LabStats {
   }
   const zoneAB = new Float32Array(ZONES * 2);
   for (let z = 0; z < ZONES; z++) {
-    const c = Math.max(1, zoneCount[z]);
+    const c = Math.max(1e-6, zoneCount[z]);
     zoneAB[z * 2] = zoneSum[z * 2] / c;
     zoneAB[z * 2 + 1] = zoneSum[z * 2 + 1] / c;
   }
@@ -89,7 +103,7 @@ export function computeStats(lab: Float32Array): LabStats {
     total += d2;
   }
   const zoneSpread = new Float32Array(ZONES);
-  for (let z = 0; z < ZONES; z++) zoneSpread[z] = Math.sqrt(zoneSq[z] / Math.max(1, zoneCount[z]));
+  for (let z = 0; z < ZONES; z++) zoneSpread[z] = Math.sqrt(zoneSq[z] / Math.max(1, zoneN[z]));
 
   const bc = new Float32Array(HUE_BANDS);
   const bw = new Float32Array(HUE_BANDS);
@@ -98,8 +112,10 @@ export function computeStats(lab: Float32Array): LabStats {
     bw[k] = bandWeight[k] / n;
   }
 
+  const neutral: [number, number] = nN > 0 ? [nA / nN, nB / nN] : [0, 0];
   return {
     count: n,
+    lumAB: fillLumAB(lumSum, lumW, n, neutral),
     mean,
     std,
     lQuantiles,
@@ -108,8 +124,52 @@ export function computeStats(lab: Float32Array): LabStats {
     chromaSpread: Math.sqrt(total / n),
     bandChroma: bc,
     bandWeight: bw,
-    neutralAB: nN > 0 ? [nA / nN, nB / nN] : [0, 0],
+    neutralAB: neutral,
   };
+}
+
+export const LUM_BINS = 11; // L* = 0, 10, … 100
+
+/**
+ * Per-lightness tint. Bins with little evidence lean towards their neighbours, then towards
+ * the image's neutral cast, so an empty bin never invents a colour.
+ */
+function fillLumAB(sum: Float64Array, w: Float64Array, n: number, neutral: [number, number]): Float32Array {
+  const out = new Float32Array(LUM_BINS * 2);
+  const have: number[] = [];
+  for (let i = 0; i < LUM_BINS; i++) if (w[i] > Math.max(2, n * 0.002)) have.push(i);
+  for (let i = 0; i < LUM_BINS; i++) {
+    let a: number, b: number;
+    if (have.includes(i)) { a = sum[i * 2] / w[i]; b = sum[i * 2 + 1] / w[i]; }
+    else {
+      const lo = [...have].reverse().find((j) => j < i);
+      const hi = have.find((j) => j > i);
+      const at = (j: number) => [sum[j * 2] / w[j], sum[j * 2 + 1] / w[j]];
+      if (lo !== undefined && hi !== undefined) {
+        const t = (i - lo) / (hi - lo); const A = at(lo), B = at(hi);
+        a = A[0] + (B[0] - A[0]) * t; b = A[1] + (B[1] - A[1]) * t;
+      } else if (lo !== undefined || hi !== undefined) {
+        const j = (lo ?? hi)!; const A = at(j); const f = Math.exp(-Math.abs(i - j) / 2);
+        a = neutral[0] + (A[0] - neutral[0]) * f; b = neutral[1] + (A[1] - neutral[1]) * f;
+      } else { a = neutral[0]; b = neutral[1]; }
+    }
+    // Evidence-weighted pull towards the neutral cast for thin bins.
+    const conf = Math.min(1, w[i] / Math.max(4, n * 0.01));
+    out[i * 2] = neutral[0] + (a - neutral[0]) * (0.5 + 0.5 * conf);
+    out[i * 2 + 1] = neutral[1] + (b - neutral[1]) * (0.5 + 0.5 * conf);
+  }
+  return out;
+}
+
+/** Tint at lightness L (linear between bins). Older saved stats lack it: undefined. */
+export function lumABAt(stats: LabStats, L: number, out: [number, number]): [number, number] | undefined {
+  const t = stats.lumAB;
+  if (!t) return undefined;
+  const f = Math.min(LUM_BINS - 1, Math.max(0, (L / 100) * (LUM_BINS - 1)));
+  const i = Math.min(LUM_BINS - 2, Math.floor(f)), u = f - i;
+  out[0] = t[i * 2] * (1 - u) + t[i * 2 + 2] * u;
+  out[1] = t[i * 2 + 1] * (1 - u) + t[i * 2 + 3] * u;
+  return out;
 }
 
 function lBin(L: number): number {

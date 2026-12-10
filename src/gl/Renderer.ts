@@ -27,6 +27,9 @@ interface Target { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number
 
 export type SourceInput = TexImageSource;
 
+/** Mask texture data: two bytes per pixel (person, skin), top-down rows. */
+export interface RegionMaskTexture { width: number; height: number; data: Uint8Array }
+
 const BLOOM_EDGE = 384;
 
 /**
@@ -42,6 +45,11 @@ export class Renderer {
   private bright!: Program;
   private blur!: Program;
   private lutTex: WebGLTexture | null = null;
+  private lutBgTex: WebGLTexture | null = null;
+  private lutSkinTex: WebGLTexture | null = null;
+  private maskTex: WebGLTexture | null = null;
+  private regions: { background: LutData; skin: LutData | null } | null = null;
+  private mask: RegionMaskTexture | null = null;
   private lutSize = 33;
   private srcTex: WebGLTexture | null = null;
   private srcW = 0;
@@ -85,6 +93,8 @@ export class Renderer {
         this.lost = false;
         this.init();
         if (this.lastLut) this.setLut(this.lastLut);
+        if (this.regions) this.setRegions(this.regions);
+        if (this.mask) this.setMask(this.mask);
         if (this.lastSource) this.setSource(this.lastSource.src, this.lastSource.w, this.lastSource.h);
         this.onRestored?.();
       });
@@ -94,6 +104,7 @@ export class Renderer {
   private init() {
     const gl = this.gl;
     this.lutTex = null;
+    this.lutBgTex = this.lutSkinTex = this.maskTex = null;
     this.srcTex = null;
     this.srcAlloc = [0, 0];
     this.gradedT = this.bloomA = this.bloomB = this.bloomSmall = null;
@@ -102,7 +113,7 @@ export class Renderer {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat']);
+    this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutBg', 'uLutSkin', 'uMask', 'uRegions', 'uHasSkin', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat']);
     this.finish = this.program(FINISH_FS, ['uGraded', 'uOrig', 'uBloom', 'uRect', 'uFull', 'uVignette', 'uGrain', 'uGrainSize', 'uBloomAmt', 'uSeed', 'uBypass', 'uSplit', 'uContent']);
     this.bright = this.program(BRIGHT_FS, ['uTex']);
     this.blur = this.program(BLUR_FS, ['uTex', 'uStep']);
@@ -156,21 +167,65 @@ export class Renderer {
     return { fb, tex, w, h };
   }
 
-  /** Upload a 33³ (or any size) LUT as a filterable half-float 3D texture. */
-  setLut(lut: LutData) {
+  private upload3D(tex: WebGLTexture | null, lut: LutData): WebGLTexture {
     const gl = this.gl;
-    this.lastLut = lut;
-    if (!this.lutTex) {
-      this.lutTex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_3D, this.lutTex);
+    if (!tex) {
+      tex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_3D, tex);
       gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE);
     }
-    gl.bindTexture(gl.TEXTURE_3D, this.lutTex);
+    gl.bindTexture(gl.TEXTURE_3D, tex);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB16F, lut.size, lut.size, lut.size, 0, gl.RGB, gl.FLOAT, lut.data);
+    return tex;
+  }
+
+  /** Upload a 33³ (or any size) LUT as a filterable half-float 3D texture. With Smart regions
+   *  this is the person's LUT. */
+  setLut(lut: LutData) {
+    this.lastLut = lut;
+    this.lutTex = this.upload3D(this.lutTex, lut);
     this.lutSize = lut.size;
     this.bloomDirty = true;
+  }
+
+  /** Smart regions: the background and skin LUTs (same size as the main one), or null for off. */
+  setRegions(r: { background: LutData; skin: LutData | null } | null) {
+    this.regions = r;
+    if (r) {
+      this.lutBgTex = this.upload3D(this.lutBgTex, r.background);
+      if (r.skin) this.lutSkinTex = this.upload3D(this.lutSkinTex, r.skin);
+    }
+    this.bloomDirty = true;
+  }
+
+  get currentRegions() {
+    return this.regions;
+  }
+
+  /** The person/skin mask for the current source (two bytes per pixel: person, skin), or null. */
+  setMask(m: RegionMaskTexture | null) {
+    const gl = this.gl;
+    this.mask = m;
+    if (m) {
+      if (!this.maskTex) {
+        this.maskTex = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, this.maskTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.maskTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, m.width, m.height, 0, gl.RG, gl.UNSIGNED_BYTE, m.data);
+    }
+    this.bloomDirty = true;
+  }
+
+  get currentMask() {
+    return this.mask;
   }
 
   /** Set the image being graded (a downscaled preview bitmap, a video element, …). */
@@ -218,8 +273,20 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.srcTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_3D, this.lutTex);
+    const regions = !!(this.regions && this.mask && this.maskTex && this.lutBgTex);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_3D, regions ? this.lutBgTex : null);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_3D, regions && this.regions!.skin ? this.lutSkinTex : null);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, regions ? this.maskTex : null);
     gl.uniform1i(g.u.uSrc, 0);
     gl.uniform1i(g.u.uLut, 1);
+    gl.uniform1i(g.u.uLutBg, 2);
+    gl.uniform1i(g.u.uLutSkin, 3);
+    gl.uniform1i(g.u.uMask, 4);
+    gl.uniform1f(g.u.uRegions, regions ? 1 : 0);
+    gl.uniform1f(g.u.uHasSkin, regions && this.regions!.skin ? 1 : 0);
     gl.uniform1f(g.u.uLutSize, this.lutSize);
     gl.uniform4f(g.u.uRect, rect[0], rect[1], rect[2], rect[3]);
     gl.uniform1f(g.u.uIntensity, p.intensity);

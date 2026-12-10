@@ -1,4 +1,6 @@
-import type { LutData } from '../../engine/types';
+import type { LutData, RegionMask } from '../../engine/types';
+import { maskTexture, segmentImage } from '../../seg/segmenter';
+import { wantsRegions } from './liveLut';
 import type { Renderer, RenderParams } from '../../gl/Renderer';
 import { decodeImage, fitSize, resizeBitmap } from '../../io/decode';
 import { encodePixels, exportName } from '../../io/export';
@@ -46,8 +48,11 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 }
 
+/** Smart regions for a still: the background LUT and the person mask (or null for whole-frame). */
+export interface ShotRegions { background: LutData; mask: RegionMask }
+
 /** Render a still through the renderer with a LUT, and encode it (plus the original if asked). */
-async function finish(renderer: Renderer, lut: LutData, params: RenderParams, bmp: ImageBitmap, origBlob: Blob | null, saveOriginal: boolean, source: Shot['source']): Promise<Shot> {
+async function finish(renderer: Renderer, lut: LutData, params: RenderParams, bmp: ImageBitmap, origBlob: Blob | null, saveOriginal: boolean, source: Shot['source'], regions: ShotRegions | null = null): Promise<Shot> {
   const look = get().reference?.name ?? 'look';
   let w = bmp.width, h = bmp.height;
   if (Math.max(w, h) > renderer.maxTextureSize) {
@@ -55,12 +60,18 @@ async function finish(renderer: Renderer, lut: LutData, params: RenderParams, bm
     bmp = await resizeBitmap(bmp, renderer.maxTextureSize);
   }
   const shown = renderer.currentLut;
+  const shownRegions = renderer.currentRegions;
+  const shownMask = renderer.currentMask;
   renderer.setLut(lut);
+  renderer.setRegions(regions ? { background: regions.background, skin: null } : null);
+  renderer.setMask(regions ? maskTexture(regions.mask) : null);
   let pixels: Uint8ClampedArray;
   try {
     pixels = await renderer.renderFull(bmp, w, h, { ...params, bypass: false, split: null, content: [0, 0, 1, 1] });
   } finally {
     if (shown) renderer.setLut(shown);
+    renderer.setRegions(shownRegions);
+    renderer.setMask(shownMask);
   }
   const base = `lookmatch-${stamp()}`;
   const graded = await encodePixels(pixels, w, h, 'jpeg', 0.95);
@@ -92,9 +103,9 @@ async function finish(renderer: Renderer, lut: LutData, params: RenderParams, bm
 }
 
 /** Live shot: the camera frame (or full-res photo where supported) with the LUT you're seeing. */
-export async function shootLive(renderer: Renderer, video: HTMLVideoElement, track: MediaStreamTrack | null, lut: LutData, params: RenderParams, saveOriginal: boolean): Promise<Shot> {
+export async function shootLive(renderer: Renderer, video: HTMLVideoElement, track: MediaStreamTrack | null, lut: LutData, params: RenderParams, saveOriginal: boolean, regions: ShotRegions | null = null): Promise<Shot> {
   const { bmp, source } = await grabStill(video, track);
-  return finish(renderer, lut, params, bmp, null, saveOriginal, source);
+  return finish(renderer, lut, params, bmp, null, saveOriginal, source, regions);
 }
 
 /**
@@ -105,8 +116,11 @@ export async function gradeNativePhoto(renderer: Renderer, file: File, fallbackL
   const bmp = await decodeImage(file);
   const s = get();
   let lut = fallbackLut;
+  let regions: ShotRegions | null = null;
   const analysis = s.reference?.analysis;
   if (analysis) {
+    // Smart regions: find the person in this photo, at still-image quality (edge-refined).
+    const mask = wantsRegions(analysis, s.params) ? await segmentImage(bmp).catch(() => null) : null;
     if (s.params.adaptive) {
       const c = document.createElement('canvas');
       const k = 384 / Math.max(bmp.width, bmp.height);
@@ -115,11 +129,17 @@ export async function gradeNativePhoto(renderer: Renderer, file: File, fallbackL
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(bmp, 0, 0, c.width, c.height);
       const px = ctx.getImageData(0, 0, c.width, c.height);
-      const source = await engine().analyzeSource({ data: px.data, width: c.width, height: c.height });
-      lut = (await engine().buildAdaptive(analysis, source, s.params, 'high')).lut;
+      const source = await engine().analyzeSource({ data: px.data, width: c.width, height: c.height }, mask ?? undefined);
+      const r = mask && source.regions ? await engine().buildRegions(analysis, source, s.params, 'high') : null;
+      if (r && mask) {
+        lut = r.person;
+        regions = { background: r.background, mask };
+      } else {
+        lut = (await engine().buildAdaptive(analysis, source, s.params, 'high')).lut;
+      }
     } else {
       lut = await buildPortableFor(analysis, s.params);
     }
   }
-  return finish(renderer, lut, params, bmp, file, saveOriginal, 'native');
+  return finish(renderer, lut, params, bmp, file, saveOriginal, 'native', regions);
 }

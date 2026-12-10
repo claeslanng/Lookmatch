@@ -16,6 +16,7 @@
     "icons": "tsx scripts/make-icons.ts"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.35",
     "comlink": "^4.4.2",
     "fflate": "^0.8.4",
     "heic2any": "^0.0.4",

@@ -66,6 +66,11 @@ Match mode: pick a reference and one or more photos (or tap a sample), then adju
 - **Intensity** (0–100, default 75), plus **Fine-tune**: Color, Tone/Contrast, Saturation, Grain, Vignette, Glow
 - **Adapt to my photo** (on by default), with automatic **exposure match** (or a manual 0–100)
 - **Protect skin tones**: on/off, plus a strength slider
+- **Smart regions** (on by default, with *Adapt to my photo*): when both pictures have a person in them, a
+  small on-device AI model (MediaPipe selfie segmentation) separates the person from the background. The
+  background takes on the reference's backdrop (a white wall can become a dark studio backdrop), while
+  you keep your own skin and clothes, graded with the reference's light. The model (about 16 MB, plus the
+  runtime) downloads the first time it's needed and is then cached for offline use. Nothing is uploaded.
 - **A/B** toggle (look ⇄ original), **press and hold** for a quick peek, **split view** (drag to compare)
 - **Export** at full resolution (JPEG/PNG). On a phone this opens the share sheet, so “Save Image” puts it in Photos.
   With several photos you can export them all (a zip on desktop).
@@ -81,6 +86,8 @@ Match mode: pick a reference and one or more photos (or tap a sample), then adju
 - pick a look from the carousel (your saved looks, then the samples), and set **Intensity** over the camera view
 - the look keeps adapting to what the camera sees, about once a second, with a smooth cross-fade, so it
   stays balanced from daylight to a dark room (turn off **Adapt to my photo** in Match for a fixed look)
+- **Smart regions** work live too: with a person in view, the background gets the reference's backdrop
+  while you stay lit. Segmentation runs as often as the device allows (every frame on a recent iPhone)
 - **A/B** shows the original instantly; press and hold the picture for a quick peek. The shutter saves what's
   showing, and **Also save the original** (the layered-squares button) saves both
 - **Shutter**: on iPhone it saves the camera frame (about 1920×1440). Chrome on Android and desktop give the
@@ -126,10 +133,11 @@ vignette and glow are separate shader passes on top.*
 - **iPhone live shots** come from the video stream (about 1920×1440); use **HI RES** for full resolution.
   Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
 - **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
-- Frame rate in Capture depends on the device; it's built for 30 fps on a recent iPhone.
+- Frame rate in Capture depends on the device; it's built for 30 fps on a recent iPhone. Live Smart regions
+  segment fewer frames when the device is slow, so the preview's frame rate is protected.
 
 ## Privacy
 
-Images never leave the device: analysis runs in a Web Worker, grading in WebGL, and nothing is sent
-anywhere. There are no analytics. The only network requests are for the app's own files, and after the
+Images never leave the device: analysis runs in a Web Worker, grading in WebGL, person segmentation
+in the browser (MediaPipe, served from this app's own origin), and nothing is sent anywhere. There are no analytics. The only network requests are for the app's own files, and after the
 first visit those come from the offline cache.

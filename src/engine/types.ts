@@ -25,6 +25,8 @@ export interface LabStats {
   lQuantiles: Float32Array;
   /** Mean a*, b* per tonal zone (zone = percentile bin of the image's own L*). Length ZONES*2. */
   zoneAB: Float32Array;
+  /** Robust a*b* tint by absolute lightness (L* 0,10…100), ×2. Absent in older saved looks. */
+  lumAB?: Float32Array;
   /** RMS chroma around the zone mean, per zone. Length ZONES. */
   zoneSpread: Float32Array;
   /** Overall RMS chroma around the zone means. */
@@ -79,6 +81,31 @@ export interface TextureAnalysis {
   bloom: number; // 0..1
 }
 
+/** Statistics of one region of an image (the person, their skin, the background). */
+export interface RegionModel {
+  stats: LabStats;
+  sample: Float32Array;
+  /** Share of the image this region covers, 0..1. */
+  coverage: number;
+}
+
+export interface RegionModels {
+  person?: RegionModel;
+  skin?: RegionModel;
+  background?: RegionModel;
+}
+
+/**
+ * Where the person is, from on-device segmentation: per-pixel weights 0..255, at any size
+ * (resampled to the image being analysed). `skin` is face and body skin.
+ */
+export interface RegionMask {
+  width: number;
+  height: number;
+  person: Uint8Array;
+  skin: Uint8Array;
+}
+
 export interface LookAnalysis {
   palette: PaletteColor[];
   tone: ToneAnalysis;
@@ -89,6 +116,8 @@ export interface LookAnalysis {
   /** Up to 4096 Lab samples of the reference, used by sliced optimal transport. */
   sample: Float32Array;
   tags: string[];
+  /** Per-region statistics when a person was found in the reference (Smart regions). */
+  regions?: RegionModels;
 }
 
 export const LUT_SIZE = 33;
@@ -115,6 +144,9 @@ export interface LookParams {
   adaptive: boolean;
   /** Exposure match for adaptive mode: 'auto' or 0–100 (0 = keep my brightness, 100 = match reference). */
   exposureMatch: 'auto' | number;
+  /** Smart regions: grade the person, their skin and the background each to their counterpart
+   *  in the reference. Missing in looks saved before it existed, which means on. */
+  regions?: boolean;
 }
 
 export const DEFAULT_PARAMS: LookParams = {
@@ -129,6 +161,7 @@ export const DEFAULT_PARAMS: LookParams = {
   skinStrength: 70,
   adaptive: true,
   exposureMatch: 'auto',
+  regions: true,
 };
 
 export interface Look {

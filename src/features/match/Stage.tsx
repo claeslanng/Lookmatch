@@ -5,6 +5,7 @@ import { setRenderer } from '../../state/rendererRegistry';
 import { activePhoto, get, set, toast, useStore } from '../../state/store';
 import { Spinner } from '../../ui/icons';
 import { EmptyState } from './EmptyState';
+import { maskTexture } from '../../seg/segmenter';
 
 /** The image area: WebGL canvas fitted to the photo, with compare interactions and overlays. */
 export function Stage() {
@@ -77,12 +78,23 @@ export function Stage() {
     requestRender();
   }, [photo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const regionLuts = useStore((s) => s.regionLuts);
+  const mask = photo?.mask;
   useEffect(() => {
     const r = rendererRef.current;
     if (!r || !lut) return;
     r.setLut(lut);
+    r.setRegions(regionLuts);
     requestRender();
-  }, [lut]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lut, regionLuts]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Smart regions mask for the active photo.
+  useEffect(() => {
+    const r = rendererRef.current;
+    if (!r) return;
+    r.setMask(mask ? maskTexture(mask) : null);
+    requestRender();
+  }, [mask]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const c = canvasRef.current!;
