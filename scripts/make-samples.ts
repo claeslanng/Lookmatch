@@ -1,6 +1,7 @@
 /**
- * Generates the bundled sample images (public/samples):
- *   four graded references + two neutral "my photo" scenes (day and night).
+ * Generates the bundled sample references (public/samples) and the two neutral
+ * test scenes (tests/fixtures, day and night) the e2e tests use as "my photo".
+ * The sample photos shown in the app (portrait, city) are real photos, not generated.
  * Run: npm run samples
  */
 import sharp from 'sharp';
@@ -12,15 +13,18 @@ const OUT = join(import.meta.dirname, '..', 'public', 'samples');
 mkdirSync(OUT, { recursive: true });
 const W = 1600, H = 1067;
 
-async function save(name: string, data: Uint8ClampedArray, w = W, h = H) {
+const FIXTURES = join(import.meta.dirname, '..', 'tests', 'fixtures');
+mkdirSync(FIXTURES, { recursive: true });
+
+async function save(name: string, data: Uint8ClampedArray, w = W, h = H, dir = OUT) {
   await sharp(Buffer.from(data.buffer), { raw: { width: w, height: h, channels: 4 } })
     .removeAlpha()
     .jpeg({ quality: 90, mozjpeg: true })
-    .toFile(join(OUT, name));
+    .toFile(join(dir, name));
   console.log('wrote', name);
 }
 
 const grades: GradeName[] = ['warm-film', 'cool-cinematic', 'faded-pastel', 'bw-contrast'];
 for (const g of grades) await save(`ref-${g}.jpg`, makeReference(g, W, H));
-await save('photo-day.jpg', renderScene(W, H, { seed: 3 }));
-await save('photo-night.jpg', renderScene(W, H, { seed: 3, night: true }));
+await save('photo-day.jpg', renderScene(W, H, { seed: 3 }), W, H, FIXTURES);
+await save('photo-night.jpg', renderScene(W, H, { seed: 3, night: true }), W, H, FIXTURES);

@@ -8,9 +8,13 @@ export const SAMPLE_REFS = [
   { id: 'sample-bw-contrast', name: 'High-contrast B&W', url: `${base}samples/ref-bw-contrast.jpg` },
 ] as const;
 
+/**
+ * Sample "my photo" images: unedited shots, so the look being tried is the only grade on them.
+ * Both are from Unsplash (Unsplash License): portrait by Ivan Aviles, city by Jason Zhao.
+ */
 export const SAMPLE_PHOTOS = [
-  { name: 'photo-day.jpg', label: 'Day', url: `${base}samples/photo-day.jpg` },
-  { name: 'photo-night.jpg', label: 'Night', url: `${base}samples/photo-night.jpg` },
+  { name: 'photo-portrait.jpg', label: 'Portrait', url: `${base}samples/photo-portrait.jpg` },
+  { name: 'photo-city.jpg', label: 'City', url: `${base}samples/photo-city.jpg` },
 ] as const;
 
 export async function fetchBlob(url: string): Promise<Blob> {

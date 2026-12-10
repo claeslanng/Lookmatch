@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderReference, srgbToLab } from '../../src/engine';
-import { canvasStats, expectNoHorizontalOverflow, isMobile, loadSample, meanAbsDiff, waitForLook } from './helpers';
+import { canvasStats, expectNoHorizontalOverflow, isMobile, dropPhoto, fixture, loadSample, meanAbsDiff, waitForLook } from './helpers';
 
 test('empty state offers reference, photo and samples', async ({ page }) => {
   await page.goto('/?e2e');
@@ -97,6 +97,14 @@ test('fine-tune: skin protection toggle rebuilds the look', async ({ page }) => 
   await expectNoHorizontalOverflow(page);
 });
 
+test('sample photos: the unedited portrait and city shot load and get the look', async ({ page }) => {
+  for (const photo of ['portrait', 'city'] as const) {
+    await loadSample(page, 'sample-warm-film', photo);
+    const s = await page.evaluate(() => window.__store.getState().photos.map((p: { name: string }) => p.name));
+    expect(s).toEqual([`photo-${photo}.jpg`]);
+  }
+});
+
 test('night photo: auto exposure keeps it dark, manual override brightens it', async ({ page }) => {
   await loadSample(page, 'sample-warm-film', 'night');
   const auto = await canvasStats(page);
@@ -137,7 +145,7 @@ test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }
   });
   expect(name).toBe('photo-day-cool-cinematic.jpg');
   const exported = await sharp(Buffer.from(b64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const src = await sharp(readFileSync(join(process.cwd(), 'public/samples/photo-day.jpg'))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const src = await sharp(readFileSync(join(process.cwd(), 'tests/fixtures/photo-day.jpg'))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   expect(exported.info.width).toBe(src.info.width); // full resolution
   expect(exported.info.height).toBe(src.info.height);
 
@@ -167,15 +175,8 @@ test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }
 
 test('batch: add a second photo and export all', async ({ page }) => {
   await loadSample(page, 'sample-warm-film');
-  // Add the night sample as a second photo via the app's own action path.
-  await page.evaluate(async () => {
-    const r = await fetch('/samples/photo-night.jpg');
-    const blob = await r.blob();
-    const file = new File([blob], 'photo-night.jpg', { type: 'image/jpeg' });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 100 }));
-  });
+  // Add the night scene as a second photo, dropped in like a user would.
+  await dropPhoto(page, 'photo-night.jpg');
   await page.waitForFunction(() => window.__store.getState().photos.length === 2);
   await waitForLook(page);
   await expect(page.getByTestId('photo-strip').filter({ visible: true })).toBeVisible();
@@ -222,8 +223,9 @@ test('mobile layout: big touch targets, controls within the viewport', async ({ 
 test('bars in my photo stay untouched; only the picture gets the look', async ({ page }) => {
   await loadSample(page, 'sample-faded-pastel', 'day');
   // Drop a letterboxed version of the day sample (black bars top and bottom).
-  await page.evaluate(async () => {
-    const img = await createImageBitmap(await (await fetch('/samples/photo-day.jpg')).blob());
+  const dayB64 = readFileSync(fixture('photo-day.jpg')).toString('base64');
+  await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
     const c = document.createElement('canvas');
     c.width = img.width;
     c.height = img.height + 400;
@@ -235,7 +237,7 @@ test('bars in my photo stay untouched; only the picture gets the look', async ({
     const dt = new DataTransfer();
     dt.items.add(new File([blob], 'letterboxed.png', { type: 'image/png' }));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 300, bubbles: true, cancelable: true }));
-  });
+  }, dayB64);
   await page.waitForFunction(() => window.__store.getState().photos.length === 2);
   await page.evaluate(() => {
     const s = window.__store.getState();

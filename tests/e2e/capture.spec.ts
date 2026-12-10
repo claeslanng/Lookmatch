@@ -122,7 +122,7 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
 test('hi-res shot: a photo from the native camera gets the look', async ({ page }) => {
   await openCapture(page);
   await pickSample(page, 'sample-bw-contrast');
-  await page.getByTestId('hires-input').setInputFiles('public/samples/photo-day.jpg');
+  await page.getByTestId('hires-input').setInputFiles('tests/fixtures/photo-day.jpg');
   await page.waitForFunction(() => window.__lastShot?.source === 'native', null, { timeout: 30_000 });
   const r = await page.evaluate(async () => {
     const bmp = await createImageBitmap(window.__lastShot!.files[0].blob);
