@@ -90,7 +90,10 @@ export function buildLut(source: ImageModel, ref: ImageModel, opts: BuildOptions
   const inLab: Vec3 = [0, 0, 0];
   const outLab: Vec3 = [0, 0, 0];
   const rgb: Vec3 = [0, 0, 0];
-  const skin = opts.skin ?? 0;
+  // Skin protection keeps skin from going grey or green under a colour grade. For a
+  // black-and-white (or nearly so) reference, grey skin *is* the look: fade protection out.
+  const refChroma = ref.stats.chromaSpread;
+  const skin = (opts.skin ?? 0) * Math.min(1, Math.max(0, (refChroma - 1) / 2));
   const sot = opts.sot ?? 0;
   for (let b = 0, i = 0; b < size; b++)
     for (let g = 0; g < size; g++)

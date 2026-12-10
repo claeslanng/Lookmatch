@@ -66,6 +66,7 @@ test('A/B toggle, hold-to-compare and split view', async ({ page }) => {
 test('intensity slider: drag shows the value, 0 gives the original', async ({ page }) => {
   await loadSample(page, 'sample-cool-cinematic');
   const slider = page.getByTestId('slider-intensity').filter({ visible: true });
+  await slider.scrollIntoViewIfNeeded();
   const b = (await slider.boundingBox())!;
   const y = b.y + b.height / 2;
   // Relative drag (touch-style) works for mouse too after the initial jump; drag fully left.
@@ -103,6 +104,30 @@ test('sample photos: the unedited portrait and city shot load and get the look',
     const s = await page.evaluate(() => window.__store.getState().photos.map((p: { name: string }) => p.name));
     expect(s).toEqual([`photo-${photo}.jpg`]);
   }
+});
+
+test('presets: a portrait and a city preset apply their look, with no Unsplash photo shipped', async ({ page }) => {
+  await page.goto('/?e2e');
+  const picker = page.getByTestId('preset-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByTestId('preset-soft-mono').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-soft-mono');
+  const ref = await page.evaluate(() => {
+    const r = window.__store.getState().reference!;
+    return { name: r.name, regions: !!r.analysis?.regions, sample: r.analysis?.sample instanceof Float32Array && r.analysis.sample.length };
+  });
+  expect(ref).toEqual({ name: 'Soft Mono', regions: true, sample: 12288 });
+  await page.getByTestId('sample-photo-portrait').click();
+  await waitForLook(page);
+  // A black-and-white look leaves the portrait nearly without colour.
+  const m = await canvasStats(page);
+  expect(Math.max(Math.abs(m.r - m.g), Math.abs(m.g - m.b))).toBeLessThan(6);
+
+  if (isMobile(page)) return;
+  const side = page.getByTestId('side-panel');
+  await side.getByTestId('preset-tab-city').click();
+  await side.getByTestId('preset-golden-hour').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-golden-hour' && !window.__store.getState().lutBusy);
 });
 
 test('night photo: auto exposure keeps it dark, manual override brightens it', async ({ page }) => {

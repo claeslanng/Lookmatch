@@ -1,8 +1,8 @@
-import { applyLook, setReferenceFromUrl } from '../../state/actions';
+import { applyLook } from '../../state/actions';
 import { LookThumb } from '../library/LookThumb';
 import { SaveLookButton } from './SaveLook';
 import { useStore } from '../../state/store';
-import { SAMPLE_REFS } from '../../samples';
+import { PresetPicker } from './PresetPicker';
 import { Spinner } from '../../ui/icons';
 import { chooseReference } from './pickers';
 
@@ -66,14 +66,8 @@ export function ReferenceCard() {
             <LookThumb look={l} className="size-full" />
           </button>
         ))}
-        {looks.length > 0 && <div className="mx-1 w-px shrink-0 self-stretch bg-white/10" />}
-        {SAMPLE_REFS.map((s, i) => (
-          <button key={s.id} onClick={() => setReferenceFromUrl(s.url, s.name, s.id)} title={looks.length ? s.name : `${s.name} (${i + 1})`}
-            className={`relative size-12 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${ref?.id === s.id ? 'border-accent' : 'border-transparent hover:border-white/30'}`}>
-            <img src={s.url} alt={s.name} className="size-full object-cover" />
-          </button>
-        ))}
       </div>
+      {ref && <PresetPicker />}
     </section>
   );
 }
