@@ -161,7 +161,7 @@ The same `Renderer` class drives the still preview, full-res export and the live
   - **Split view**: drag to compare.
 
   In Capture mode the shutter saves what the A/B toggle shows. An "Also save original" setting saves both.
-- **Preview vs export**: the preview renders at the canvas's device-pixel size, capped at 2048px. Export renders at full resolution in **2048×2048 tiles** through an FBO; `readPixels` assembles them into an `OffscreenCanvas`, which is encoded with `convertToBlob` (JPEG q=0.95 or PNG). The tiles avoid iOS GPU memory limits. iOS also caps canvas area at about 16.7 MP; above that we encode tile strips through a small JPEG path, or fall back to downscaling with a notice. This gets verified in stage 2.
+- **Preview vs export**: the preview renders at the canvas's device-pixel size, capped at 2048px. Export renders at full resolution in **2048×2048 tiles** through an FBO; `readPixels` assembles them into an `OffscreenCanvas`, which is encoded with `convertToBlob` (JPEG q=0.95 or PNG). The tiles avoid iOS GPU memory limits. iOS also caps canvas area at about 16.7 MP; above that the JPEG is encoded in JavaScript (`jpeg-js`, loaded only when needed). Images larger than the GPU's maximum texture are scaled down to it, with a notice.
 - **Live camera**: the video frame is uploaded in place (`texSubImage2D`) once per `requestVideoFrameCallback`, falling back to `requestAnimationFrame`. At 1080p preview, the three passes cost ≈ 3 texture reads per pixel plus the optional half-res bloom, comfortably within 30 fps on an A14 or newer.
 
 ---
@@ -237,7 +237,7 @@ lookmatch/
 - **Tap to focus**: feature-detected through `track.getCapabilities()` (`focusMode`, `pointsOfInterest`). iOS Safari currently exposes neither, so the control hides itself there; it works on Android Chrome.
 - **Installing**: on iPhone, "Add to Home Screen" works from Safari and (since iOS 16.4) from Chrome's share menu too. The installed app runs in WebKit either way.
 - **Saving**: `navigator.share({ files: [jpeg] })`, so "Save Image" goes to Photos; desktop falls back to a download.
-- **PWA**: `display: standalone`, `viewport-fit=cover`, `env(safe-area-inset-*)` padding, `apple-mobile-web-app-status-bar-style: black-translucent`, generated `apple-touch-startup-image` links per device size, Workbox precache of all app assets and samples (fully offline).
+- **PWA**: `display: standalone`, `viewport-fit=cover`, `env(safe-area-inset-*)` padding, `apple-mobile-web-app-status-bar-style: black-translucent`, generated `apple-touch-startup-image` links per device size, Workbox precache of all app assets, the HEIC decoder and the samples (fully offline, ≈3 MB). Updates wait for the user ("A new version is ready · Reload"), never reloading mid-edit. An Install button appears where the browser offers `beforeinstallprompt`; on iPhone, a dismissible card on the Looks tab explains Add to Home Screen. `vercel.json` / `netlify.toml` keep `sw.js`, the manifest and `index.html` uncached.
 - **WebGL context loss** (iOS does this when the app is backgrounded): restore listener rebuilds textures from the cached `ImageBitmap` and LUT.
 
 ---
@@ -258,7 +258,7 @@ The tests use the same generator at 384×256, so they're deterministic and the g
 | 2 | **Match mode**: decode, renderer, sliders, fine-tune, compare, full-res export, share, batch | Playwright loads samples on desktop and iPhone viewports, moves sliders, exports; the exported pixels are checked against the CPU reference implementation (mean ΔE < 1.5). Screenshots reviewed. |
 | 3 | **Looks library**: save/rename/delete/reorder, `.cube` export/import, keyboard 1–9 | An e2e test saves a Look, reloads the page, and it persists; an exported `.cube` is re-imported and produces identical renders. |
 | 4 | **Capture mode** | Chromium with `--use-fake-device-for-media-stream`: the graded live preview renders, FPS is logged, shutter produces a graded JPEG, camera switching doesn't throw. (Real iPhone testing is up to you, since I can't run a phone here.) |
-| 5 | **PWA and polish**: manifest, icons, splash, offline, animations, README | Lighthouse PWA checks pass; an offline reload works; README covers local run, Vercel/Netlify deploy and installing on iPhone. |
+| 5 | **PWA and polish**: manifest, icons, splash, offline, animations, README | Manifest, icons and every launch screen load; an offline reload works (Playwright); README covers local run, Vercel/Netlify deploy and installing on iPhone. |
 
 I'll keep the project in a local git repo with one commit per stage. There's no GitHub remote in this session, so tell me if you want it pushed somewhere.
 

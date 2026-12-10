@@ -1,11 +1,16 @@
 # Lookmatch
 
-Match any image aesthetic to your own photos and live camera. Everything runs on the device.
+Copy the look of any image (a film still, a post, a painting, a screenshot) onto your own photos and
+your live camera. Everything runs on your device: no uploads, no accounts, and it works offline once
+installed. How it works: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-> **Status:** stages 1–4 of 5 are done: the analysis and LUT engine, **Match mode**, the **Looks library**
-> and **Capture mode**. Next come the PWA and polish. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- **Match**: a reference plus your photos → adjust → export at full resolution (or a batch)
+- **Capture**: the live camera with the look applied, then shoot with it
+- **Looks**: your saved looks, with `.cube` LUT export and import for Lightroom, Premiere, Resolve and Final Cut
 
-## Run it
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
 npm install
@@ -17,6 +22,41 @@ npm run dev:https  # the same over HTTPS: needed for the camera when you open it
 from a phone use `npm run dev:https` and open the `https://…` Network address it prints. The certificate is
 self-signed, so the browser warns once: on iPhone tap **Show Details › visit this website**. Or deploy it
 (Vercel and Netlify serve HTTPS) and open that address.
+
+## Deploy
+
+It's a static site (the `dist` folder after `npm run build`), so any static host works. Both configs
+are included, with the caching headers the offline mode needs (the service worker must never be cached).
+
+**Vercel:** push the repo to GitHub, then at [vercel.com/new](https://vercel.com/new) import it. It
+picks up `vercel.json`; no settings to change. Or from the terminal: `npx vercel --prod`.
+
+**Netlify:** at [app.netlify.com](https://app.netlify.com) choose *Add new site › Import an existing
+project* and pick the repo. It picks up `netlify.toml`. Or: `npx netlify deploy --build --prod`.
+
+Both give you an `https://` address, which the camera and installing need.
+
+## Install on iPhone
+
+1. Open the deployed `https://` address in **Safari**. (Chrome on iPhone can add to the Home Screen too
+   from iOS 16.4, through its Share menu, but Safari is the reliable route.)
+2. Tap **Share** (the square with the arrow), then **Add to Home Screen**, then **Add**.
+3. Open **Lookmatch** from the Home Screen. It runs full screen, with its own icon and launch screen, and
+   works offline: everything, samples included, is stored on the phone after the first visit.
+4. In Capture, tap **Start camera** and allow access. The installed app may ask for the camera again,
+   separately from Safari.
+
+On Android and desktop, Chrome and Edge show an **Install** button (in the top bar on desktop, and on the
+Looks tab).
+
+**Updates:** when a new version is deployed, the app shows *A new version of Lookmatch is ready*;
+tap **Reload**. It never reloads by itself, so it can't interrupt an edit.
+
+**Your looks live on the device** (IndexedDB), not in an account. iOS can clear storage of websites
+you haven't used for a few weeks; installing to the Home Screen protects against that, and
+**Export .cube** is a backup that any editor can open.
+
+## Using it
 
 Framing doesn't count as part of a look: black letterbox/pillarbox bars, white frames and flat margins
 around a reference are ignored when it's analysed, and bars in your own photos are left as they are.
@@ -68,6 +108,7 @@ npm test           # engine unit tests (Vitest, runs in Node)
 npm run test:e2e   # end-to-end tests (Playwright; desktop and iPhone viewports, simulated camera)
 npm run typecheck
 npm run samples    # regenerate the sample images in public/samples
+npm run icons      # regenerate the app icons and iOS launch screens in public/
 npx tsx scripts/preview-transfer.ts out.jpg   # contact sheet of the engine's output
 ```
 
@@ -75,6 +116,20 @@ npx tsx scripts/preview-transfer.ts out.jpg   # contact sheet of the engine's ou
 
 *Top: the four sample references. Middle: a neutral day photo matched to each. Bottom: a night photo
 matched with automatic exposure, so it keeps its night key but takes on the grade. LUT only; grain,
-vignette and bloom are separate shader passes that arrive in stage 2.*
+vignette and glow are separate shader passes on top.*
 
-A full README (deploying to Vercel or Netlify, installing on iPhone) comes with stage 5.
+## Browser support and limits
+
+- **Needs WebGL2:** Safari 15+ (iOS 15+), Chrome, Edge, Firefox. Exports are capped at the GPU's largest
+  texture (usually 16384 px on recent phones), with a note when an image is scaled down.
+- **HEIC** opens natively in Safari. Other browsers use a bundled decoder, which is slower.
+- **iPhone live shots** come from the video stream (about 1920×1440); use **HI RES** for full resolution.
+  Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
+- **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
+- Frame rate in Capture depends on the device; it's built for 30 fps on a recent iPhone.
+
+## Privacy
+
+Images never leave the device: analysis runs in a Web Worker, grading in WebGL, and nothing is sent
+anywhere. There are no analytics. The only network requests are for the app's own files, and after the
+first visit those come from the offline cache.

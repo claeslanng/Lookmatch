@@ -12,7 +12,8 @@
     "typecheck": "tsc -b --noEmit",
     "samples": "tsx scripts/make-samples.ts",
     "test:e2e": "playwright test",
-    "dev:https": "HTTPS=1 vite"
+    "dev:https": "HTTPS=1 vite",
+    "icons": "tsx scripts/make-icons.ts"
   },
   "dependencies": {
     "comlink": "^4.4.2",

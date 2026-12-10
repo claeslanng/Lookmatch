@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { CaptureView } from './features/capture/CaptureView';
+import { InstallButton } from './features/install/Install';
 import { LibraryView } from './features/library/LibraryView';
 import { MatchView } from './features/match/MatchView';
 import { loadLooks } from './state/library';
@@ -30,7 +31,7 @@ function TopBar() {
             </button>
           ))}
         </nav>
-        <div className="hidden w-[70px] sm:block" />
+        <div className="hidden w-[70px] justify-end sm:flex"><InstallButton /></div>
       </div>
     </header>
   );

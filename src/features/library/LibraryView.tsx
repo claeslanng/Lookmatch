@@ -1,3 +1,4 @@
+import { InstallCard } from '../install/Install';
 import { useState } from 'react';
 import type { Look } from '../../engine/types';
 import { setReferenceFromUrl } from '../../state/actions';
@@ -83,6 +84,7 @@ export function LibraryView() {
   return (
     <div className="flex min-h-0 flex-1 justify-center overflow-y-auto" data-testid="library">
       <div className="pb-safe w-full max-w-2xl px-4 py-5 animate-fade-in">
+        <InstallCard />
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h1 className="text-[22px] font-semibold tracking-tight">Your looks</h1>
