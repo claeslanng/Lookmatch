@@ -33,7 +33,9 @@ export function defaultParamsFor(analysis?: LookAnalysis): LookParams {
     ...DEFAULT_PARAMS,
     grain: Math.round(t.grainAmount * 100),
     vignette: Math.round(t.vignette * 100),
-    bloom: Math.round(t.bloom * 100),
+    // Glow is detected generously (any soft, bright photo reads as glowy), and at full strength
+    // it washes a photo out: start at a third at most, and let people turn it up.
+    bloom: Math.round(t.bloom * 35),
   };
 }
 

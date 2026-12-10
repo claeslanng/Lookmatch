@@ -113,10 +113,9 @@ test('night photo: auto exposure keeps it dark, manual override brightens it', a
   await panel.getByTestId('slider-exposure').focus();
   await page.keyboard.press('End');
   await page.waitForFunction((b) => window.__store.getState().lut !== b && !window.__store.getState().lutBusy, before);
-  await page.waitForTimeout(400);
-  const manual = await canvasStats(page);
-  console.log('night brightness auto', (auto.r + auto.g + auto.b).toFixed(1), 'manual', (manual.r + manual.g + manual.b).toFixed(1));
-  expect(manual.r + manual.g + manual.b).toBeGreaterThan((auto.r + auto.g + auto.b) * 1.8);
+  // The new LUT reaches the canvas on a later frame; a fixed wait sometimes read the old one.
+  await expect.poll(async () => { const m = await canvasStats(page); return m.r + m.g + m.b; }, { timeout: 10_000 })
+    .toBeGreaterThan((auto.r + auto.g + auto.b) * 1.8);
 });
 
 test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }) => {

@@ -25,6 +25,12 @@ export interface BuildOptions {
   size?: number;
   /** Take lightness from these statistics instead of the reference's (Smart regions). */
   toneRef?: LabStats;
+  /**
+   * Smart regions: the mean skin colour (a*, b*) in the photo and in the reference. Skin then
+   * follows the reference's skin (warmer, pinker, richer, within the protection limits) instead
+   * of whatever the overall grade does to that hue, which can turn it grey or red.
+   */
+  skinMatch?: { src: [number, number]; ref: [number, number] };
 }
 
 export interface BuildInfo {
@@ -108,13 +114,14 @@ export function buildLut(source: ImageModel, ref: ImageModel, opts: BuildOptions
   for (let i = 0; i < lut.data.length; i++) lut.data[i] = Math.min(1, Math.max(0, lut.data[i] + smoothed[i]));
   // Skin protection runs after smoothing: the skin wedge is only a few nodes wide, and
   // smoothing would otherwise bleed the neighbours' (unprotected) shifts back into it.
-  if (skin > 0) protectSkinNodes(lut, skin, chroma.globalGain);
+  if (skin > 0) protectSkinNodes(lut, skin, chroma.globalGain, opts.skinMatch);
   return { lut, info: { exposure: curve.exposure, gamma: curve.gamma, ms: now() - t0 } };
 }
 
 export type { ToneCurve };
 
-function protectSkinNodes(lut: LutData, strength: number, lookChromaGain: number): void {
+function protectSkinNodes(lut: LutData, strength: number, lookChromaGain: number, match?: BuildOptions['skinMatch']): void {
+  const target = match ? skinTarget(match.src, match.ref) : undefined;
   const size = lut.size;
   const inLab: Vec3 = [0, 0, 0];
   const outLab: Vec3 = [0, 0, 0];
@@ -126,10 +133,22 @@ function protectSkinNodes(lut: LutData, strength: number, lookChromaGain: number
         srgbToLab(r / (size - 1), g / (size - 1), b / (size - 1), inLab);
         if (skinWeight(inLab[0], inLab[1], inLab[2]) <= 0) continue;
         srgbToLab(d[i], d[i + 1], d[i + 2], outLab);
-        protectSkin(inLab, outLab, strength, lookChromaGain);
+        protectSkin(inLab, outLab, strength, lookChromaGain, target);
         labToSrgbGamut(outLab[0], outLab[1], outLab[2], rgb);
         d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2];
       }
+}
+
+/** Hue shift and chroma ratio that take the photo's skin part of the way to the reference's. */
+function skinTarget(src: [number, number], ref: [number, number]) {
+  const hs = Math.atan2(src[1], src[0]) * (180 / Math.PI), hr = Math.atan2(ref[1], ref[0]) * (180 / Math.PI);
+  let d = hr - hs;
+  d -= 360 * Math.round(d / 360);
+  const cs = Math.max(4, Math.hypot(src[0], src[1])), cr = Math.hypot(ref[0], ref[1]);
+  // Halfway in hue, a gentle share of the chroma ratio: skin should *look like* it was shot in
+  // the reference's light, not be repainted in the reference model's complexion.
+  const ratio = Math.min(1.2, Math.max(0.8, cr / cs));
+  return { hueShift: d * 0.5, chromaRatio: 1 + (ratio - 1) * 0.6 };
 }
 
 /**

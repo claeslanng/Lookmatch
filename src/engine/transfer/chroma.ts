@@ -56,6 +56,14 @@ export function applyChroma(
     mR[0] = ref.neutralAB[0] + sa * k;
     mR[1] = ref.neutralAB[1] + sb * k;
   }
+  // A near-neutral input (a white print, grey ink, a white wall) is measured against the
+  // photo's neutral cast, not against its average at that lightness: in a portrait the light
+  // tones are mostly skin, and "less orange than skin" would otherwise come out teal.
+  const kn = 1 - smoothstep(5, 14, Math.hypot(a - src.neutralAB[0], b - src.neutralAB[1]));
+  if (kn > 0) {
+    mS[0] += (src.neutralAB[0] - mS[0]) * kn;
+    mS[1] += (src.neutralAB[1] - mS[1]) * kn;
+  }
   const da = a - mS[0];
   const db = b - mS[1];
   const C = Math.hypot(da, db);
@@ -68,6 +76,10 @@ export function applyChroma(
   }
   let g = ct.globalGain * band;
   if (g > 1) {
+    // Near-neutrals (a white wall, black ink, a grey print) carry only a camera's faint cast.
+    // Boosting that cast by the look's chroma ratio paints them teal or blue; they get the
+    // look's tint (mR) instead, and the boost ramps in as colours become real colours.
+    g = 1 + (g - 1) * smoothstep(3, 12, C);
     // Roll the boost off for colours already beyond the source's typical chroma: Reinhard's
     // σ-ratio is fitted to the bulk of the distribution, not to its saturated tail.
     const k = C / (2.5 * Math.max(4, src.chromaSpread));
