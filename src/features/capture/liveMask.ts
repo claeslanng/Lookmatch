@@ -85,6 +85,7 @@ export class LiveMask {
       this.ready = true;
       return;
     }
+    if (m.type === 'image') return;
     if (m.type === 'error') {
       // Before the first mask, the worker itself is the problem: try this thread instead.
       if (!this.current) this.fallBack();
@@ -108,6 +109,8 @@ export class LiveMask {
     if (this.worker && !this.ready) return;
     // A reply lost to a crashed worker shouldn't wedge segmentation for good.
     if (this.busy && now - this.lastStart < 2000) return;
+    // About 15 a second is plenty for a silhouette, and each one copies a frame off the GPU.
+    if (now - this.lastStart < 60) return;
     // MediaPipe needs strictly increasing timestamps.
     const ts = Math.max(this.lastTs + 1, Math.round(now));
     this.lastTs = ts;

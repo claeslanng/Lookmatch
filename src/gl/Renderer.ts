@@ -47,6 +47,11 @@ export class Renderer {
   private lutTex: WebGLTexture | null = null;
   private lutBgTex: WebGLTexture | null = null;
   private lutSkinTex: WebGLTexture | null = null;
+  /** Live cross-fade: the previous LUTs stay on the GPU and the shader mixes (no per-frame uploads). */
+  private lutPrevTex: WebGLTexture | null = null;
+  private lutBgPrevTex: WebGLTexture | null = null;
+  private fade = 1;
+  private bgFromWhole = false;
   private maskTex: WebGLTexture | null = null;
   private regions: { background: LutData; skin: LutData | null } | null = null;
   private mask: RegionMaskTexture | null = null;
@@ -105,6 +110,8 @@ export class Renderer {
     const gl = this.gl;
     this.lutTex = null;
     this.lutBgTex = this.lutSkinTex = this.maskTex = null;
+    this.lutPrevTex = this.lutBgPrevTex = null;
+    this.fade = 1;
     this.srcTex = null;
     this.srcAlloc = [0, 0];
     this.gradedT = this.bloomA = this.bloomB = this.bloomSmall = null;
@@ -113,7 +120,7 @@ export class Renderer {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutBg', 'uLutSkin', 'uMask', 'uRegions', 'uHasSkin', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat']);
+    this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutBg', 'uLutSkin', 'uMask', 'uRegions', 'uHasSkin', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat', 'uLutPrev', 'uLutBgPrev', 'uFade']);
     this.finish = this.program(FINISH_FS, ['uGraded', 'uOrig', 'uBloom', 'uRect', 'uFull', 'uVignette', 'uGrain', 'uGrainSize', 'uBloomAmt', 'uSeed', 'uBypass', 'uSplit', 'uContent']);
     this.bright = this.program(BRIGHT_FS, ['uTex']);
     this.blur = this.program(BLUR_FS, ['uTex', 'uStep']);
@@ -184,6 +191,7 @@ export class Renderer {
   /** Upload a 33³ (or any size) LUT as a filterable half-float 3D texture. With Smart regions
    *  this is the person's LUT. */
   setLut(lut: LutData) {
+    this.fade = 1;
     this.lastLut = lut;
     this.lutTex = this.upload3D(this.lutTex, lut);
     this.lutSize = lut.size;
@@ -197,6 +205,34 @@ export class Renderer {
       this.lutBgTex = this.upload3D(this.lutBgTex, r.background);
       if (r.skin) this.lutSkinTex = this.upload3D(this.lutSkinTex, r.skin);
     }
+    this.bloomDirty = true;
+  }
+
+  /**
+   * Start a cross-fade to new LUTs (live camera): the current ones become the "from" textures and
+   * the new ones are uploaded once. Drive it with `fadeMix` (0 → 1). `bg` null = whole-frame look.
+   * The background fades from the old background, or from the old whole-frame LUT when Smart
+   * regions are just switching on.
+   */
+  fadeTo(lut: LutData, bg: LutData | null) {
+    const hadRegions = !!this.regions && !!this.lutBgTex;
+    [this.lutPrevTex, this.lutTex] = [this.lutTex, this.lutPrevTex];
+    this.lastLut = lut;
+    this.lutTex = this.upload3D(this.lutTex, lut);
+    this.lutSize = lut.size;
+    if (bg) {
+      if (hadRegions) [this.lutBgPrevTex, this.lutBgTex] = [this.lutBgTex, this.lutBgPrevTex];
+      this.lutBgTex = this.upload3D(this.lutBgTex, bg);
+    }
+    this.regions = bg ? { background: bg, skin: null } : null;
+    this.bgFromWhole = !!bg && !hadRegions;
+    this.fade = 0;
+    this.bloomDirty = true;
+  }
+
+  /** Cross-fade position, 0 (old LUTs) to 1 (new). */
+  set fadeMix(t: number) {
+    this.fade = Math.min(1, Math.max(0, t));
     this.bloomDirty = true;
   }
 
@@ -280,11 +316,19 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_3D, regions && this.regions!.skin ? this.lutSkinTex : null);
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, regions ? this.maskTex : null);
+    const fading = this.fade < 1 && !!this.lutPrevTex;
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_3D, fading ? this.lutPrevTex : null);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_3D, fading && regions ? (this.bgFromWhole || !this.lutBgPrevTex ? this.lutPrevTex : this.lutBgPrevTex) : null);
     gl.uniform1i(g.u.uSrc, 0);
     gl.uniform1i(g.u.uLut, 1);
     gl.uniform1i(g.u.uLutBg, 2);
     gl.uniform1i(g.u.uLutSkin, 3);
     gl.uniform1i(g.u.uMask, 4);
+    gl.uniform1i(g.u.uLutPrev, 5);
+    gl.uniform1i(g.u.uLutBgPrev, 6);
+    gl.uniform1f(g.u.uFade, fading ? this.fade : 1);
     gl.uniform1f(g.u.uRegions, regions ? 1 : 0);
     gl.uniform1f(g.u.uHasSkin, regions && this.regions!.skin ? 1 : 0);
     gl.uniform1f(g.u.uLutSize, this.lutSize);

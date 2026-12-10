@@ -52,6 +52,9 @@ uniform sampler3D uLut;     // the whole picture, or the person when Smart regio
 uniform sampler3D uLutBg;   // Smart regions: background
 uniform sampler3D uLutSkin; // Smart regions: skin
 uniform sampler2D uMask;    // Smart regions: r = person, g = skin (top-down, whole image)
+uniform sampler3D uLutPrev;   // live camera cross-fade: the LUTs being faded from
+uniform sampler3D uLutBgPrev;
+uniform float uFade;          // 1: no fade; else weight of the new LUTs
 uniform float uRegions;     // 1: blend the region LUTs by the mask
 uniform float uHasSkin;
 uniform float uLutSize;
@@ -69,10 +72,13 @@ void main() {
   float off = 0.5 / uLutSize;
   vec3 coord = src * sc + off;
   vec3 lut = texture(uLut, coord).rgb;
+  if (uFade < 1.0) lut = mix(texture(uLutPrev, coord).rgb, lut, uFade);
   if (uRegions > 0.5) {
     vec2 m = texture(uMask, vec2(uv.x, 1.0 - uv.y)).rg;
     vec3 person = uHasSkin > 0.5 ? mix(lut, texture(uLutSkin, coord).rgb, m.g) : lut;
-    lut = mix(texture(uLutBg, coord).rgb, person, m.r);
+    vec3 bg = texture(uLutBg, coord).rgb;
+    if (uFade < 1.0) bg = mix(texture(uLutBgPrev, coord).rgb, bg, uFade);
+    lut = mix(bg, person, m.r);
   }
   vec3 a = toOklab(toLinear(src));
   vec3 b = toOklab(toLinear(lut));
