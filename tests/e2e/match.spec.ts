@@ -219,3 +219,54 @@ test('mobile layout: big touch targets, controls within the viewport', async ({ 
   await expect(page.getByTestId('sheet-finetune')).toBeVisible();
   await page.screenshot({ path: 'test-results/finetune-iphone.png' });
 });
+
+test('bars in my photo stay untouched; only the picture gets the look', async ({ page }) => {
+  await loadSample(page, 'sample-faded-pastel', 'day');
+  // Drop a letterboxed version of the day sample (black bars top and bottom).
+  await page.evaluate(async () => {
+    const img = await createImageBitmap(await (await fetch('/samples/photo-day.jpg')).blob());
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height + 400;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 200);
+    const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'));
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'letterboxed.png', { type: 'image/png' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 300, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(() => window.__store.getState().photos.length === 2);
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ activeId: s.photos[1].id, params: { ...s.params, intensity: 100 } });
+  });
+  await waitForLook(page);
+  const content = await page.evaluate(() => window.__store.getState().photos[1].content);
+  expect(content[1]).toBeGreaterThan(0.1);
+  expect(content[3]).toBeLessThan(0.85);
+
+  await page.evaluate(() => (window.__lastExport = undefined));
+  if (isMobile(page)) {
+    await page.getByTestId('save').click();
+    await page.getByRole('button', { name: 'This photo' }).click(); // two photos: it asks which
+  } else await page.getByTestId('export').click();
+  await page.waitForFunction(() => !!window.__lastExport?.length, null, { timeout: 60_000 });
+  const r = await page.evaluate(async () => {
+    const bmp = await createImageBitmap(window.__lastExport![0].blob);
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const x = c.getContext('2d')!;
+    x.drawImage(bmp, 0, 0);
+    const mean = (y: number, h: number) => {
+      const d = x.getImageData(0, y, bmp.width, h).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+      return s / (d.length / 4) / 3;
+    };
+    return { top: mean(0, 190), bottom: mean(bmp.height - 190, 190), h: bmp.height };
+  });
+  // A faded look lifts blacks inside the picture, but the bars stay black.
+  expect(r.top).toBeLessThan(3);
+  expect(r.bottom).toBeLessThan(3);
+});

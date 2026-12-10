@@ -7,6 +7,7 @@ import { engine } from '../workers/engineClient';
 import { getRenderer } from './rendererRegistry';
 import { activePhoto, get, set, toast, type Photo } from './store';
 import { defaultParamsFor } from '../engine/look';
+import { detectContent } from '../engine/borders';
 
 const PREVIEW_EDGE = 2048;
 let uid = 0;
@@ -104,6 +105,7 @@ export async function addPhotos(files: (Blob & { name?: string })[]) {
         height: bmp.height,
         preview,
         source: null,
+        content: contentRect(pixelsOf(preview, 512)),
       };
       if (preview !== bmp) bmp.close?.();
       firstId ??= photo.id;
@@ -219,6 +221,7 @@ export function renderParams(params: LookParams, opts: Partial<RenderParams> = {
     bypass: s.bypass || s.holding,
     split: s.split,
     seed: 0.37,
+    content: activePhoto(s)?.content,
     ...opts,
   };
 }
@@ -239,7 +242,7 @@ async function renderPhotoFull(photo: Photo, format: ExportFormat): Promise<{ bl
   const current = s.lut;
   renderer.setLut(lut);
   try {
-    const px = await renderer.renderFull(bmp, bmp.width, bmp.height, renderParams(s.params, { bypass: false, split: null }));
+    const px = await renderer.renderFull(bmp, bmp.width, bmp.height, renderParams(s.params, { bypass: false, split: null, content: photo.content }));
     const enc = await encodePixels(px, bmp.width, bmp.height, format);
     return { blob: enc.blob, name: exportName(photo.name, s.reference?.name ?? 'look', format), note: note ?? enc.note };
   } finally {
@@ -284,3 +287,10 @@ export function invalidateLuts() {
   lutCache.clear();
 }
 
+
+/** Where the picture sits inside any bars, as fractions of the image. */
+function contentRect(px: { data: Uint8ClampedArray; width: number; height: number }): [number, number, number, number] {
+  const r = detectContent(px);
+  if (r.width < px.width * 0.3 || r.height < px.height * 0.3) return [0, 0, 1, 1];
+  return [r.x / px.width, r.y / px.height, r.width / px.width, r.height / px.height];
+}

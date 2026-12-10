@@ -29,6 +29,8 @@ export interface Photo {
   preview: ImageBitmap;
   /** Lab statistics for adaptive mode; null until analysed. */
   source: { stats: LookAnalysis['stats']; sample: Float32Array } | null;
+  /** The picture inside any bars, top-down 0..1 (x, y, w, h); bars are left as they are. */
+  content: [number, number, number, number];
 }
 
 export type Mode = 'match' | 'capture' | 'library';

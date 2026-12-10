@@ -16,6 +16,9 @@ export interface RenderParams {
   split: number | null;
   /** Grain seed; change per frame for animated grain on video. */
   seed: number;
+  /** The picture inside any letterbox/pillarbox bars (top-down 0..1: x, y, w, h). Bars are left
+   *  untouched and the vignette fits the picture. Default: the whole image. */
+  content?: [number, number, number, number];
 }
 
 type Uniforms = Record<string, WebGLUniformLocation | null>;
@@ -94,7 +97,7 @@ export class Renderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat']);
-    this.finish = this.program(FINISH_FS, ['uGraded', 'uOrig', 'uBloom', 'uRect', 'uFull', 'uVignette', 'uGrain', 'uGrainSize', 'uBloomAmt', 'uSeed', 'uBypass', 'uSplit']);
+    this.finish = this.program(FINISH_FS, ['uGraded', 'uOrig', 'uBloom', 'uRect', 'uFull', 'uVignette', 'uGrain', 'uGrainSize', 'uBloomAmt', 'uSeed', 'uBypass', 'uSplit', 'uContent']);
     this.bright = this.program(BRIGHT_FS, ['uTex']);
     this.blur = this.program(BLUR_FS, ['uTex', 'uStep']);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -267,6 +270,8 @@ export class Renderer {
     gl.uniform1f(f.u.uSeed, p.seed);
     gl.uniform1f(f.u.uBypass, p.bypass ? 1 : 0);
     gl.uniform1f(f.u.uSplit, p.split ?? -1);
+    const ct = p.content ?? [0, 0, 1, 1];
+    gl.uniform4f(f.u.uContent, ct[0], ct[1], ct[2], ct[3]);
     this.draw();
   }
 

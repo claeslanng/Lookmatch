@@ -126,6 +126,7 @@ uniform float uBloomAmt;
 uniform float uSeed;
 uniform float uBypass;
 uniform float uSplit;       // < 0: off; else x position (0..1) left of which the original shows
+uniform vec4 uContent;      // the picture inside any bars, top-down 0..1: x, y, w, h. Bars stay untouched.
 
 float hash(vec2 p) {
   p = fract(p * vec2(443.897, 441.423) + uSeed);
@@ -147,7 +148,10 @@ void main() {
   vec3 bl = texture(uBloom, g).rgb * uBloomAmt;
   c = 1.0 - (1.0 - c) * (1.0 - bl);
 
-  vec2 p = (g - 0.5) * 2.0;
+  vec2 gt = vec2(g.x, 1.0 - g.y);
+  vec2 q = (gt - uContent.xy) / uContent.zw;  // 0..1 across the picture
+  bool inBars = any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)));
+  vec2 p = (q - 0.5) * 2.0;
   float d2 = dot(p, p) * 0.5;
   c *= 1.0 - uVignette * 0.6 * pow(d2, 1.25);
 
@@ -161,6 +165,6 @@ void main() {
   }
 
   c = clamp(c, 0.0, 1.0);
-  if (uBypass > 0.5 || (uSplit >= 0.0 && g.x < uSplit)) c = orig;
+  if (inBars || uBypass > 0.5 || (uSplit >= 0.0 && g.x < uSplit)) c = orig;
   outColor = vec4(c, 1.0);
 }`;
