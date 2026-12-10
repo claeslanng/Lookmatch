@@ -1,0 +1,248 @@
+import type { LookParams, LutData } from '../engine/types';
+import type { RenderParams } from '../gl/Renderer';
+import { decodeImage, fitSize, pixelsOf, resizeBitmap, thumbnailBlob } from '../io/decode';
+import { deliver, encodePixels, exportName, type ExportFormat } from '../io/export';
+import { fetchBlob } from '../samples';
+import { engine } from '../workers/engineClient';
+import { getRenderer } from './rendererRegistry';
+import { activePhoto, get, set, toast, type Photo } from './store';
+import { defaultParamsFor } from '../engine/look';
+
+const PREVIEW_EDGE = 2048;
+let uid = 0;
+const newId = (p: string) => `${p}-${Date.now().toString(36)}-${(++uid).toString(36)}`;
+
+function errorText(e: unknown) {
+  return e instanceof Error ? e.message : String(e);
+}
+
+// ---------------- Reference ----------------
+
+export async function setReference(file: Blob, name: string, id = newId('ref')) {
+  set({ referenceBusy: true });
+  try {
+    const bmp = await decodeImage(file);
+    const display = await resizeBitmap(bmp, 1024);
+    const pixels = pixelsOf(bmp, 512);
+    const analysis = await engine().analyzeReference({ data: pixels.data, width: pixels.width, height: pixels.height });
+    const url = URL.createObjectURL(await thumbnailBlob(display, 1024));
+    const old = get().reference;
+    if (old) URL.revokeObjectURL(old.url);
+    const intensity = get().params.intensity;
+    lutCache.clear();
+    set({
+      reference: { id, name: name.replace(/\.[^.]+$/, ''), url, analysis },
+      params: { ...defaultParamsFor(analysis), intensity, skinProtect: get().params.skinProtect, skinStrength: get().params.skinStrength },
+    });
+    bmp.close?.();
+    void refreshLut();
+  } catch (e) {
+    toast(`Couldn't read that image: ${errorText(e)}`);
+  } finally {
+    set({ referenceBusy: false });
+  }
+}
+
+export async function setReferenceFromUrl(url: string, name: string, id?: string) {
+  set({ referenceBusy: true });
+  try {
+    await setReference(await fetchBlob(url), name, id);
+  } catch (e) {
+    set({ referenceBusy: false });
+    toast(errorText(e));
+  }
+}
+
+// ---------------- Photos ----------------
+
+export async function addPhotos(files: (Blob & { name?: string })[]) {
+  if (!files.length) return;
+  set({ photoBusy: true });
+  let firstId: string | null = null;
+  for (const file of files) {
+    try {
+      const bmp = await decodeImage(file);
+      const preview = await resizeBitmap(bmp, PREVIEW_EDGE);
+      const thumbUrl = URL.createObjectURL(await thumbnailBlob(preview, 240));
+      const photo: Photo = {
+        id: newId('photo'),
+        name: file.name ?? 'photo.jpg',
+        file,
+        thumbUrl,
+        width: bmp.width,
+        height: bmp.height,
+        preview,
+        source: null,
+      };
+      if (preview !== bmp) bmp.close?.();
+      firstId ??= photo.id;
+      set((s) => ({ photos: [...s.photos, photo], activeId: s.activeId ?? photo.id }));
+      // Statistics for adaptive mode, in the worker.
+      const px = pixelsOf(preview, 384);
+      engine()
+        .analyzeSource({ data: px.data, width: px.width, height: px.height })
+        .then((source) => {
+          set((s) => ({ photos: s.photos.map((p) => (p.id === photo.id ? { ...p, source } : p)) }));
+          if (get().activeId === photo.id) void refreshLut();
+        });
+    } catch (e) {
+      toast(`Couldn't open ${file.name ?? 'image'}: ${errorText(e)}`);
+    }
+  }
+  if (firstId) set({ activeId: firstId });
+  set({ photoBusy: false });
+  void refreshLut();
+}
+
+export async function addPhotoFromUrl(url: string, name: string) {
+  try {
+    const blob = await fetchBlob(url);
+    await addPhotos([Object.assign(blob, { name }) as Blob & { name: string }]);
+  } catch (e) {
+    toast(errorText(e));
+  }
+}
+
+export function selectPhoto(id: string) {
+  set({ activeId: id });
+  void refreshLut();
+}
+
+export function removePhoto(id: string) {
+  const s = get();
+  const p = s.photos.find((x) => x.id === id);
+  if (!p) return;
+  URL.revokeObjectURL(p.thumbUrl);
+  p.preview.close?.();
+  const photos = s.photos.filter((x) => x.id !== id);
+  set({ photos, activeId: s.activeId === id ? (photos[0]?.id ?? null) : s.activeId });
+  void refreshLut();
+}
+
+// ---------------- LUT ----------------
+
+/** Params that change the LUT itself (everything else is a shader uniform). */
+function lutKey(params: LookParams, photo: Photo | null): string {
+  const adaptive = params.adaptive && !!photo?.source;
+  return [adaptive ? photo!.id : 'portable', params.skinProtect ? params.skinStrength : 0, adaptive ? params.exposureMatch : ''].join('|');
+}
+
+const lutCache = new Map<string, { lut: LutData; exposure: number | null }>();
+let lutSeq = 0;
+
+async function lutFor(params: LookParams, photo: Photo | null): Promise<{ lut: LutData; exposure: number | null }> {
+  const ref = get().reference;
+  if (!ref) throw new Error('No reference');
+  const key = lutKey(params, photo);
+  const hit = lutCache.get(key);
+  if (hit) return hit;
+  let res: { lut: LutData; exposure: number | null };
+  if (params.adaptive && photo?.source) {
+    const r = await engine().buildAdaptive(ref.analysis, photo.source, params, 'high');
+    res = { lut: r.lut, exposure: r.info.exposure };
+  } else {
+    res = { lut: await engine().buildPortable(ref.analysis, params, 'high'), exposure: null };
+  }
+  if (lutCache.size > 24) lutCache.delete(lutCache.keys().next().value!);
+  lutCache.set(key, res);
+  return res;
+}
+
+let lutTimer: ReturnType<typeof setTimeout> | undefined;
+/** Rebuild the on-screen LUT (debounced; stale results are dropped). */
+export function refreshLut(delay = 60): Promise<void> {
+  clearTimeout(lutTimer);
+  return new Promise((resolve) => {
+    lutTimer = setTimeout(async () => {
+      const s = get();
+      if (!s.reference) return resolve();
+      const seq = ++lutSeq;
+      set({ lutBusy: true });
+      try {
+        const { lut, exposure } = await lutFor(s.params, activePhoto(s));
+        if (seq === lutSeq) set({ lut, exposureUsed: exposure });
+      } catch (e) {
+        toast(`Couldn't build the look: ${errorText(e)}`);
+      } finally {
+        if (seq === lutSeq) set({ lutBusy: false });
+        resolve();
+      }
+    }, delay);
+  });
+}
+
+// ---------------- Rendering & export ----------------
+
+export function renderParams(params: LookParams, opts: Partial<RenderParams> = {}): RenderParams {
+  const s = get();
+  return {
+    intensity: params.intensity / 100,
+    color: params.color / 100,
+    tone: params.tone / 100,
+    saturation: params.saturation / 100,
+    grain: params.grain / 100,
+    grainSize: s.reference?.analysis.texture.grainSize ?? 0.3,
+    vignette: params.vignette / 100,
+    bloom: params.bloom / 100,
+    bypass: s.bypass || s.holding,
+    split: s.split,
+    seed: 0.37,
+    ...opts,
+  };
+}
+
+async function renderPhotoFull(photo: Photo, format: ExportFormat): Promise<{ blob: Blob; name: string; note?: string }> {
+  const renderer = getRenderer();
+  if (!renderer) throw new Error('Renderer not ready');
+  const s = get();
+  const { lut } = await lutFor(s.params, photo);
+  let bmp = await decodeImage(photo.file);
+  let note: string | undefined;
+  const max = renderer.maxTextureSize;
+  if (Math.max(bmp.width, bmp.height) > max) {
+    const { w, h } = fitSize(bmp.width, bmp.height, max);
+    note = `Exported at ${w}×${h} (this device's GPU limit).`;
+    bmp = await resizeBitmap(bmp, max);
+  }
+  const current = s.lut;
+  renderer.setLut(lut);
+  try {
+    const px = await renderer.renderFull(bmp, bmp.width, bmp.height, renderParams(s.params, { bypass: false, split: null }));
+    const enc = await encodePixels(px, bmp.width, bmp.height, format);
+    return { blob: enc.blob, name: exportName(photo.name, s.reference?.name ?? 'look', format), note: note ?? enc.note };
+  } finally {
+    if (current) renderer.setLut(current);
+    bmp.close?.();
+  }
+}
+
+export async function exportPhotos(which: 'active' | 'all', format: ExportFormat = 'jpeg') {
+  const s = get();
+  if (!s.reference || s.exporting) return;
+  const list = which === 'all' ? s.photos : [activePhoto(s)].filter((p): p is Photo => !!p);
+  if (!list.length) return;
+  set({ exporting: { done: 0, total: list.length } });
+  const out: { blob: Blob; name: string }[] = [];
+  try {
+    for (const p of list) {
+      const r = await renderPhotoFull(p, format);
+      if (r.note) toast(r.note);
+      out.push(r);
+      set({ exporting: { done: out.length, total: list.length } });
+    }
+    const result = await deliver(out, { zipName: `lookmatch-${s.reference.name}.zip` });
+    if (result === 'downloaded') toast(out.length > 1 ? `Saved ${out.length} photos` : 'Saved');
+    if (location.search.includes('e2e')) (window as unknown as { __lastExport?: typeof out }).__lastExport = out;
+  } catch (e) {
+    toast(`Export failed: ${errorText(e)}`);
+  } finally {
+    set({ exporting: null });
+  }
+}
+
+export function resetParams() {
+  const s = get();
+  set({ params: { ...defaultParamsFor(s.reference?.analysis), intensity: 75 } });
+  void refreshLut();
+}
+
