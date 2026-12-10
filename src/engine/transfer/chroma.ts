@@ -1,0 +1,63 @@
+import { clamp, hueBandWeights, hueDeg, smoothstep } from '../color';
+import { zoneABAt } from '../stats';
+import { HUE_BANDS, type LabStats } from '../types';
+
+export interface ChromaTransfer {
+  globalGain: number;
+  bandRel: Float32Array;
+}
+
+/**
+ * Colour transfer for a*b*, conditioned on tonal zone: the mean a*b* of each zone (shadows …
+ * highlights, by the image's *own* percentiles) is replaced by the reference's, which carries
+ * split toning across. Spread around the zone mean is scaled by the chroma ratio (Reinhard's
+ * σ-matching), modulated per hue band so e.g. "muted greens, rich reds" transfer too.
+ */
+export function buildChroma(src: LabStats, ref: LabStats): ChromaTransfer {
+  const globalGain = clamp(ref.chromaSpread / Math.max(1, src.chromaSpread), 0, 2.2);
+  const meanBand = (s: LabStats) => {
+    let c = 0, w = 0;
+    for (let k = 0; k < HUE_BANDS; k++) { c += s.bandChroma[k] * s.bandWeight[k]; w += s.bandWeight[k]; }
+    return w > 0 ? c / w : 1;
+  };
+  const mr = Math.max(1, meanBand(ref));
+  const ms = Math.max(1, meanBand(src));
+  const bandRel = new Float32Array(HUE_BANDS);
+  for (let k = 0; k < HUE_BANDS; k++) {
+    // Without enough evidence in either image, leave the band alone.
+    if (ref.bandWeight[k] < 0.004 || src.bandWeight[k] < 0.004) { bandRel[k] = 1; continue; }
+    bandRel[k] = clamp((ref.bandChroma[k] / mr) / Math.max(0.05, src.bandChroma[k] / ms), 0.5, 1.6);
+  }
+  return { globalGain, bandRel };
+}
+
+const wTmp = new Float32Array(HUE_BANDS);
+const mS: [number, number] = [0, 0];
+const mR: [number, number] = [0, 0];
+
+export function applyChroma(
+  ct: ChromaTransfer, src: LabStats, ref: LabStats, p: number, a: number, b: number, out: [number, number],
+): [number, number] {
+  zoneABAt(src, p, mS);
+  zoneABAt(ref, p, mR);
+  const da = a - mS[0];
+  const db = b - mS[1];
+  const C = Math.hypot(da, db);
+  let band = 1;
+  if (C > 2) {
+    hueBandWeights(hueDeg(da, db), wTmp);
+    let s = 0;
+    for (let k = 0; k < HUE_BANDS; k++) s += wTmp[k] * ct.bandRel[k];
+    band = 1 + (s - 1) * smoothstep(2, 10, C);
+  }
+  let g = ct.globalGain * band;
+  if (g > 1) {
+    // Roll the boost off for colours already beyond the source's typical chroma: Reinhard's
+    // σ-ratio is fitted to the bulk of the distribution, not to its saturated tail.
+    const k = C / (2.5 * Math.max(4, src.chromaSpread));
+    g = 1 + (g - 1) / (1 + k * k);
+  }
+  out[0] = mR[0] + da * g;
+  out[1] = mR[1] + db * g;
+  return out;
+}
