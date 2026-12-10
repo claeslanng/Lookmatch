@@ -4,26 +4,38 @@ import { extractPalette } from './palette';
 import { computeStats, downsampleRGBA, percentileOf, quantileAt } from './stats';
 import { vibeTags } from './tags';
 import { analyzeTexture, lumaPlane } from './texture';
-import { trimBorders } from './borders';
+import { cropRGBA, detectContent } from './borders';
+import { regionModels, maskFor } from './regions';
 import { resamplePoints } from './transfer/sot';
 import {
   HUE_BANDS, ZONES,
-  type GradeAnalysis, type LabStats, type LookAnalysis, type RGBAImage, type SaturationAnalysis, type ToneAnalysis, type ZoneTint,
+  type GradeAnalysis, type LabStats, type LookAnalysis, type RegionMask, type RegionModels, type RGBAImage, type SaturationAnalysis, type ToneAnalysis, type ZoneTint,
 } from './types';
 
 export const ANALYSIS_EDGE = 512;
 
 /** Statistics + sample of an image, for use as a transfer *source* (adaptive mode). */
-export function analyzeSource(img: RGBAImage, maxEdge = 384): { stats: LabStats; sample: Float32Array } {
-  const small = trimBorders(downsampleRGBA(img.data, img.width, img.height, maxEdge));
+export function analyzeSource(img: RGBAImage, maxEdge = 384, mask?: RegionMask): { stats: LabStats; sample: Float32Array; regions?: RegionModels } {
+  const { small, lab, regions } = prepare(img, maxEdge, mask);
+  void small;
+  return { stats: computeStats(lab), sample: resamplePoints(lab, Math.min(4096, lab.length / 3), 3), regions };
+}
+
+/** Downsample, drop any framing (bars, borders), convert to Lab, and split into regions if masked. */
+function prepare(img: RGBAImage, maxEdge: number, mask?: RegionMask) {
+  const down = downsampleRGBA(img.data, img.width, img.height, maxEdge);
+  const rect = detectContent(down);
+  const usable = rect.width >= down.width * 0.3 && rect.height >= down.height * 0.3;
+  const r = usable ? rect : { x: 0, y: 0, width: down.width, height: down.height };
+  const small = cropRGBA(down, r);
   const lab = rgbaToLab(small.data);
-  return { stats: computeStats(lab), sample: resamplePoints(lab, Math.min(4096, lab.length / 3), 3) };
+  const regions = mask ? regionModels(lab, maskFor(mask, down.width, down.height, r)) : undefined;
+  return { small, lab, regions };
 }
 
 /** Full reference analysis → LookAnalysis. */
-export function analyzeReference(img: RGBAImage): LookAnalysis {
-  const small = trimBorders(downsampleRGBA(img.data, img.width, img.height, ANALYSIS_EDGE));
-  const lab = rgbaToLab(small.data);
+export function analyzeReference(img: RGBAImage, mask?: RegionMask): LookAnalysis {
+  const { small, lab, regions } = prepare(img, ANALYSIS_EDGE, mask);
   const stats = computeStats(lab);
   const sample = resamplePoints(lab, Math.min(4096, lab.length / 3), 3);
   const palette = extractPalette(lab, 6);
@@ -32,7 +44,7 @@ export function analyzeReference(img: RGBAImage): LookAnalysis {
   const saturation = analyzeSaturation(lab, stats);
   const texture = analyzeTexture(lumaPlane(small.data, small.width, small.height), small.width, small.height);
   const tags = vibeTags(tone, grade, saturation, texture);
-  return { palette, tone, grade, saturation, texture, stats, sample, tags };
+  return { palette, tone, grade, saturation, texture, stats, sample, tags, ...(regions ? { regions } : {}) };
 }
 
 function analyzeTone(lab: Float32Array, stats: LabStats): ToneAnalysis {

@@ -25,11 +25,18 @@ export function DropOverlay() {
       if (e.clientX < window.innerWidth / 2) void setReference(files[0], files[0].name);
       else void addPhotos(files);
     };
+    // The app's own thumbnails are not drop sources: Chrome would hand over the small preview
+    // file (named after its blob id) and it would be added as a new, blurry photo or reference.
+    const start = (e: DragEvent) => {
+      if (e.target instanceof HTMLImageElement || (e.target as Element | null)?.closest?.('img, canvas')) e.preventDefault();
+    };
+    window.addEventListener('dragstart', start);
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);
     window.addEventListener('dragover', move);
     window.addEventListener('drop', drop);
     return () => {
+      window.removeEventListener('dragstart', start);
       window.removeEventListener('dragenter', enter);
       window.removeEventListener('dragleave', leave);
       window.removeEventListener('dragover', move);

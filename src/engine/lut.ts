@@ -23,6 +23,8 @@ export interface BuildOptions {
   /** Gaussian sigma (in LUT nodes) for smoothing the displacement field. */
   smooth?: number;
   size?: number;
+  /** Take lightness from these statistics instead of the reference's (Smart regions). */
+  toneRef?: LabStats;
 }
 
 export interface BuildInfo {
@@ -54,14 +56,14 @@ export function buildLut(source: ImageModel, ref: ImageModel, opts: BuildOptions
   const size = opts.size ?? LUT_SIZE;
   const src = source.stats;
   const rst = ref.stats;
-  const curve = buildToneCurve(src, rst, { exposureMatch: opts.exposureMatch ?? 'auto' });
+  const curve = buildToneCurve(src, opts.toneRef ?? rst, { exposureMatch: opts.exposureMatch ?? 'auto' });
   const chroma = buildChroma(src, rst);
 
   const transform = (inp: Vec3, out: Vec3): Vec3 => {
     const p = percentileOf(src, inp[0]);
     out[0] = evalCurve(curve, inp[0]);
     const ab: [number, number] = [0, 0];
-    applyChroma(chroma, src, rst, p, inp[1], inp[2], ab);
+    applyChroma(chroma, src, rst, p, inp[1], inp[2], ab, inp[0], out[0]);
     // Soft chroma ceiling that narrows towards white: tinted highlights stay displayable
     // instead of being pulled down in lightness by gamut mapping.
     // Only chroma *added* by the transfer is capped; colours that were already saturated keep theirs.

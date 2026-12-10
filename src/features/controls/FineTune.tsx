@@ -1,4 +1,4 @@
-import { refreshLut, resetParams } from '../../state/actions';
+import { ensureRegions, refreshLut, resetParams } from '../../state/actions';
 import { setParams, useStore } from '../../state/store';
 import { Slider } from '../../ui/Slider';
 import { Toggle } from '../../ui/Toggle';
@@ -11,6 +11,23 @@ export function FineTune() {
   const hasPhotoStats = useStore((s) => !!s.photos.find((x) => x.id === s.activeId)?.source);
   const rebuild = () => void refreshLut();
   const fixedLut = useStore((s) => !!s.reference && !s.reference.analysis);
+  const refRegion = useStore((s) => s.reference?.regionState ?? (s.reference?.analysis?.regions ? 'found' : undefined));
+  const photoRegion = useStore((s) => s.photos.find((x) => x.id === s.activeId)?.regionState);
+  const regionsActive = useStore((s) => !!s.regionLuts);
+  const regionsOn = p.regions !== false;
+  const regionHint = !regionsOn
+    ? 'Off: one grade for the whole picture'
+    : regionsActive
+      ? 'On: you, your skin and the background are each matched to the reference'
+      : refRegion === 'finding' || photoRegion === 'finding'
+        ? 'Finding the person… (the first time downloads the on-device model, about 27 MB)'
+        : refRegion === 'none'
+          ? 'No person found in the reference, so one grade is used for the whole picture'
+          : photoRegion === 'none'
+            ? 'No person found in your photo, so one grade is used for the whole picture'
+            : refRegion === 'error' || photoRegion === 'error'
+              ? "Couldn't run person detection on this device"
+              : 'Matches you, your skin and the background separately';
 
   return (
     <div className="space-y-2" data-testid="finetune">
@@ -53,6 +70,15 @@ export function FineTune() {
               <Slider label="Exposure match" value={p.exposureMatch} defaultValue={50} onChange={(v) => setParams({ exposureMatch: v })} onCommit={rebuild} testId="slider-exposure" />
             )}
           </div>
+        )}
+        {p.adaptive && (
+          <Toggle
+            label="Smart regions"
+            hint={regionHint}
+            checked={regionsOn}
+            onChange={(v) => { setParams({ regions: v }); if (v) ensureRegions(); rebuild(); }}
+            testId="toggle-regions"
+          />
         )}
         <Toggle
           label="Protect skin tones"

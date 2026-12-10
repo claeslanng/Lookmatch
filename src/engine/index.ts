@@ -11,3 +11,4 @@ export { autoExposure, buildToneCurve } from './transfer/tone';
 export { skinWeight, SKIN_MAX_HUE_SHIFT } from './transfer/skin';
 export { renderReference } from './render-reference';
 export { detectContent, trimBorders } from './borders';
+export { buildRegionLuts, regionModels, type RegionLuts } from './regions';

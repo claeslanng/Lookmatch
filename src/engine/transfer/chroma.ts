@@ -1,5 +1,5 @@
 import { clamp, hueBandWeights, hueDeg, smoothstep } from '../color';
-import { zoneABAt } from '../stats';
+import { lumABAt, zoneABAt } from '../stats';
 import { HUE_BANDS, type LabStats } from '../types';
 
 export interface ChromaTransfer {
@@ -31,15 +31,31 @@ export function buildChroma(src: LabStats, ref: LabStats): ChromaTransfer {
   return { globalGain, bandRel };
 }
 
+const TINT_CAP = 14;
 const wTmp = new Float32Array(HUE_BANDS);
 const mS: [number, number] = [0, 0];
 const mR: [number, number] = [0, 0];
 
 export function applyChroma(
   ct: ChromaTransfer, src: LabStats, ref: LabStats, p: number, a: number, b: number, out: [number, number],
+  lIn?: number, lOut?: number,
 ): [number, number] {
-  zoneABAt(src, p, mS);
-  zoneABAt(ref, p, mR);
+  // The grade's tint is read at the colour's lightness: "what colour are the reference's
+  // L*≈30 pixels". Matching by percentile instead would hand my black T-shirt whatever
+  // happened to fill that percentile in the reference — e.g. somebody's blue jacket.
+  if (lIn === undefined || lOut === undefined || !lumABAt(src, lIn, mS) || !lumABAt(ref, lOut, mR)) {
+    zoneABAt(src, p, mS);
+    zoneABAt(ref, p, mR);
+  }
+  // A grade tints by a modest amount around the reference's overall cast; a zone that is far
+  // more colourful than that is content (a jacket, a neon sign), so its pull is capped.
+  const sa = mR[0] - ref.neutralAB[0], sb = mR[1] - ref.neutralAB[1];
+  const sh = Math.hypot(sa, sb);
+  if (sh > 1e-6) {
+    const k = (TINT_CAP * Math.tanh(sh / TINT_CAP)) / sh;
+    mR[0] = ref.neutralAB[0] + sa * k;
+    mR[1] = ref.neutralAB[1] + sb * k;
+  }
   const da = a - mS[0];
   const db = b - mS[1];
   const C = Math.hypot(da, db);

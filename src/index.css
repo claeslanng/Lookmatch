@@ -51,3 +51,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 @media (prefers-reduced-motion: reduce) {
   .animate-flash, .animate-focus { animation-duration: 1ms; }
 }
+
+/* App images are never drag sources (see DropOverlay). */
+img, canvas { -webkit-user-drag: none; user-select: none; }
