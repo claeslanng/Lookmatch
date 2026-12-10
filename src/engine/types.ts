@@ -139,6 +139,8 @@ export interface Look {
   source: 'reference' | 'cube' | 'builtin';
   thumbnail?: Blob;
   analysis?: LookAnalysis;
+  /** Palette and tags for display when there is no full analysis (imported .cube). */
+  summary?: { palette: PaletteColor[]; tags: string[] };
   /** Portable LUT, built against the canonical prior. Used for capture and .cube export. */
   lut: LutData;
   defaults: LookParams;

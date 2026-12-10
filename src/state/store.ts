@@ -1,12 +1,21 @@
 import { create } from 'zustand';
-import { DEFAULT_PARAMS, type LookAnalysis, type LookParams, type LutData } from '../engine/types';
+import { DEFAULT_PARAMS, type Look, type LookAnalysis, type LookParams, type LutData, type PaletteColor } from '../engine/types';
 
 export interface Reference {
   id: string;
   name: string;
   /** Object URL of a display-size version. */
   url: string;
-  analysis: LookAnalysis;
+  blob: Blob;
+  /** Full analysis (references and Looks saved from them). Enables adaptive rebuilds. */
+  analysis?: LookAnalysis;
+  /** Imported .cube: the LUT is used as-is (no adaptive mode, no skin rebuild). */
+  fixedLut?: LutData;
+  palette: PaletteColor[];
+  tags: string[];
+  grainSize: number;
+  /** Set when this reference is a saved Look. */
+  lookId?: string;
 }
 
 export interface Photo {
@@ -46,7 +55,10 @@ export interface AppState {
   exportFormat: 'jpeg' | 'png';
   /** Which mobile sheet is open. */
   sheet: 'finetune' | 'reference' | 'export' | null;
-  toast: { id: number; text: string } | null;
+  toast: { id: number; text: string; action?: { label: string; run: () => void } } | null;
+  /** Saved Looks, in library order. */
+  looks: Look[];
+  looksLoaded: boolean;
 }
 
 export const useStore = create<AppState>(() => ({
@@ -67,6 +79,8 @@ export const useStore = create<AppState>(() => ({
   exportFormat: 'jpeg',
   sheet: null,
   toast: null,
+  looks: [],
+  looksLoaded: false,
 }));
 
 export const set = useStore.setState;
@@ -77,12 +91,12 @@ export function activePhoto(s: AppState = get()): Photo | null {
 }
 
 let toastId = 0;
-export function toast(text: string) {
+export function toast(text: string, action?: { label: string; run: () => void }) {
   const id = ++toastId;
-  set({ toast: { id, text } });
+  set({ toast: { id, text, action } });
   setTimeout(() => {
     if (get().toast?.id === id) set({ toast: null });
-  }, 3200);
+  }, action ? 5000 : 3200);
 }
 
 export function setParams(patch: Partial<LookParams>) {

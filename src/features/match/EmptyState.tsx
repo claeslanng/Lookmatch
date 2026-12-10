@@ -41,7 +41,7 @@ export function EmptyState() {
         <Step
           n={1}
           title={reference ? reference.name : 'Choose a reference'}
-          sub={reference ? reference.analysis.tags.join(' · ') : 'A film still, a post, a painting — the look you want'}
+          sub={reference ? reference.tags.join(' · ') : 'A film still, a post, a painting — the look you want'}
           done={!!reference}
           busy={refBusy}
           thumb={reference?.url}

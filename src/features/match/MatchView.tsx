@@ -69,7 +69,7 @@ export function MatchView() {
             <ExportPanel />
             <p className="text-[11px] leading-relaxed text-white/35">
               <kbd className="text-white/60">Space</kbd> hold for original · <kbd className="text-white/60">B</kbd> A/B ·{' '}
-              <kbd className="text-white/60">S</kbd> split · <kbd className="text-white/60">1–4</kbd> sample looks · <kbd className="text-white/60">E</kbd> export
+              <kbd className="text-white/60">S</kbd> split · <kbd className="text-white/60">1–9</kbd> saved looks · <kbd className="text-white/60">E</kbd> export
             </p>
           </>
         )}

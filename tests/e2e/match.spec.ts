@@ -211,7 +211,7 @@ test('mobile layout: big touch targets, controls within the viewport', async ({ 
   const vp = page.viewportSize()!;
   for (const id of ['ab-toggle', 'split-toggle', 'open-finetune', 'open-reference', 'save']) {
     const b = (await page.getByTestId(id).boundingBox())!;
-    expect(b.height, id).toBeGreaterThanOrEqual(44);
+    expect(b.height, id).toBeGreaterThanOrEqual(43.5); // 44 px (sub-pixel rounding)
     expect(b.y + b.height, id).toBeLessThanOrEqual(vp.height);
     expect(b.x + b.width, id).toBeLessThanOrEqual(vp.width);
   }

@@ -1,4 +1,4 @@
-import type { LookParams, LutData } from '../engine/types';
+import type { Look, LookParams, LutData } from '../engine/types';
 import type { RenderParams } from '../gl/Renderer';
 import { decodeImage, fitSize, pixelsOf, resizeBitmap, thumbnailBlob } from '../io/decode';
 import { deliver, encodePixels, exportName, type ExportFormat } from '../io/export';
@@ -25,13 +25,16 @@ export async function setReference(file: Blob, name: string, id = newId('ref')) 
     const display = await resizeBitmap(bmp, 1024);
     const pixels = pixelsOf(bmp, 512);
     const analysis = await engine().analyzeReference({ data: pixels.data, width: pixels.width, height: pixels.height });
-    const url = URL.createObjectURL(await thumbnailBlob(display, 1024));
-    const old = get().reference;
-    if (old) URL.revokeObjectURL(old.url);
+    const blob = await thumbnailBlob(display, 1024);
+    const url = URL.createObjectURL(blob);
+    releaseReference();
     const intensity = get().params.intensity;
     lutCache.clear();
     set({
-      reference: { id, name: name.replace(/\.[^.]+$/, ''), url, analysis },
+      reference: {
+        id, name: name.replace(/\.[^.]+$/, ''), url, blob, analysis,
+        palette: analysis.palette, tags: analysis.tags, grainSize: analysis.texture.grainSize,
+      },
       params: { ...defaultParamsFor(analysis), intensity, skinProtect: get().params.skinProtect, skinStrength: get().params.skinStrength },
     });
     bmp.close?.();
@@ -51,6 +54,34 @@ export async function setReferenceFromUrl(url: string, name: string, id?: string
     set({ referenceBusy: false });
     toast(errorText(e));
   }
+}
+
+function releaseReference() {
+  const old = get().reference;
+  if (old) URL.revokeObjectURL(old.url);
+}
+
+/** Use a saved Look (or imported .cube) as the current reference, with its saved settings. */
+export function applyLook(look: Look) {
+  releaseReference();
+  lutCache.clear();
+  const blob = look.thumbnail ?? new Blob();
+  set({
+    reference: {
+      id: look.id,
+      name: look.name,
+      url: URL.createObjectURL(blob),
+      blob,
+      analysis: look.analysis,
+      fixedLut: look.analysis ? undefined : look.lut,
+      palette: look.analysis?.palette ?? look.summary?.palette ?? [],
+      tags: look.analysis?.tags ?? look.summary?.tags ?? [],
+      grainSize: look.analysis?.texture.grainSize ?? 0.3,
+      lookId: look.id,
+    },
+    params: { ...look.defaults, adaptive: look.analysis ? look.defaults.adaptive : false },
+  });
+  void refreshLut(0);
 }
 
 // ---------------- Photos ----------------
@@ -133,6 +164,7 @@ let lutSeq = 0;
 async function lutFor(params: LookParams, photo: Photo | null): Promise<{ lut: LutData; exposure: number | null }> {
   const ref = get().reference;
   if (!ref) throw new Error('No reference');
+  if (!ref.analysis) return { lut: ref.fixedLut!, exposure: null };
   const key = lutKey(params, photo);
   const hit = lutCache.get(key);
   if (hit) return hit;
@@ -181,7 +213,7 @@ export function renderParams(params: LookParams, opts: Partial<RenderParams> = {
     tone: params.tone / 100,
     saturation: params.saturation / 100,
     grain: params.grain / 100,
-    grainSize: s.reference?.analysis.texture.grainSize ?? 0.3,
+    grainSize: s.reference?.grainSize ?? 0.3,
     vignette: params.vignette / 100,
     bloom: params.bloom / 100,
     bypass: s.bypass || s.holding,
@@ -242,7 +274,13 @@ export async function exportPhotos(which: 'active' | 'all', format: ExportFormat
 
 export function resetParams() {
   const s = get();
-  set({ params: { ...defaultParamsFor(s.reference?.analysis), intensity: 75 } });
+  const look = s.reference?.lookId ? s.looks.find((l) => l.id === s.reference!.lookId) : undefined;
+  set({ params: look ? { ...look.defaults } : { ...defaultParamsFor(s.reference?.analysis), intensity: 75, adaptive: !!s.reference?.analysis } });
   void refreshLut();
+}
+
+/** Clear the LUT cache (e.g. after a Look is updated). */
+export function invalidateLuts() {
+  lutCache.clear();
 }
 

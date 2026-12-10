@@ -10,6 +10,7 @@ export function FineTune() {
   const exposureUsed = useStore((s) => s.exposureUsed);
   const hasPhotoStats = useStore((s) => !!s.photos.find((x) => x.id === s.activeId)?.source);
   const rebuild = () => void refreshLut();
+  const fixedLut = useStore((s) => !!s.reference && !s.reference.analysis);
 
   return (
     <div className="space-y-2" data-testid="finetune">
@@ -20,7 +21,12 @@ export function FineTune() {
       <Slider label="Vignette" value={p.vignette} defaultValue={0} onChange={(v) => setParams({ vignette: v })} testId="slider-vignette" />
       <Slider label="Glow" value={p.bloom} defaultValue={0} onChange={(v) => setParams({ bloom: v })} testId="slider-bloom" />
 
-      <div className="mt-3 border-t border-white/10 pt-2">
+      {fixedLut && (
+        <p className="mt-3 border-t border-white/10 pt-3 text-[12px] text-white/45">
+          Imported LUT: applied as-is, so adapting to your photo and skin protection aren't available.
+        </p>
+      )}
+      <div className={`mt-3 border-t border-white/10 pt-2 ${fixedLut ? 'hidden' : ''}`}>
         <Toggle
           label="Adapt to my photo"
           hint={p.adaptive ? 'Re-analyses your photo so very different scenes stay balanced' : 'Uses the portable look (same as the .cube export)'}

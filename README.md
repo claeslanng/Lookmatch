@@ -2,8 +2,8 @@
 
 Match any image aesthetic to your own photos and live camera. Everything runs on the device.
 
-> **Status:** stages 1–2 of 5 are done: the analysis and LUT engine, and **Match mode**. Next come
-> the Looks library, Capture mode, then the PWA and polish. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+> **Status:** stages 1–3 of 5 are done: the analysis and LUT engine, **Match mode** and the **Looks library**.
+> Next come Capture mode, then the PWA and polish. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Run it
 
@@ -20,9 +20,20 @@ Match mode: pick a reference and one or more photos (or tap a sample), then adju
 - **A/B** toggle (look ⇄ original), **press and hold** for a quick peek, **split view** (drag to compare)
 - **Export** at full resolution (JPEG/PNG). On a phone this opens the share sheet, so “Save Image” puts it in Photos.
   With several photos you can export them all (a zip on desktop).
+- **Save look**: stores the reference's analysis, a portable LUT, a thumbnail, its palette and your current
+  settings on this device (IndexedDB). If you change the settings later, the button becomes **Update look**.
 - Desktop shortcuts: hold <kbd>Space</kbd> for the original, <kbd>B</kbd> A/B, <kbd>S</kbd> split,
-  <kbd>1</kbd>–<kbd>4</kbd> sample looks, <kbd>E</kbd> export. Drop images on the left half of the window
+  <kbd>1</kbd>–<kbd>9</kbd> saved looks (or the samples while you have none), <kbd>E</kbd> export. Drop images on the left half of the window
   for the reference, or on the right half for your photos.
+
+The **Looks** tab is your library:
+
+- tap a look to open it in Match, with its saved settings
+- drag the handle to reorder; rename, delete (with undo) or **Export .cube** from the ⋯ menu
+- **Import .cube** brings in 3D LUTs from Lightroom, Premiere, DaVinci Resolve or Final Cut. Any size works;
+  they're resampled to 33³. An imported LUT is applied as-is, so the adaptive and skin options don't apply to it.
+- an exported `.cube` contains the colour grade only. Grain, vignette and glow are separate effects that a LUT
+  can't express. It uses the portable version of the look, built with your skin-protection setting.
 
 ![Match mode on desktop](docs/images/stage2-desktop.jpg)
 ![Match mode on iPhone, and the fine-tune sheet](docs/images/stage2-iphone.jpg)
