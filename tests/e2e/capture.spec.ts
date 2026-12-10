@@ -137,3 +137,23 @@ test('camera remembers permission and restarts; controls fit one hand on a phone
     }
   }
 });
+
+test('smart regions: person detection runs in a background worker and pauses at intensity 0', async ({ page }) => {
+  await openCapture(page);
+  await page.getByTestId('carousel-sample-sample-bw-contrast').click();
+  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 100 } }));
+  type LM = { current: unknown; worker: unknown; lastMs: number; lastTs: number };
+  const lm = () => (window as unknown as { __liveMask: LM }).__liveMask;
+  // The sample's person is found in the background after the look is applied.
+  await page.waitForFunction(() => !!window.__store.getState().reference?.analysis?.regions, null, { timeout: 60_000 });
+  await page.waitForFunction(`(${lm})().current`, null, { timeout: 60_000 });
+  expect(await page.evaluate(`!!(${lm})().worker`)).toBe(true);
+  // The preview keeps running while detection works.
+  expect(await page.evaluate(() => window.__captureFps!)).toBeGreaterThan(4);
+  // Intensity 0: no new detection runs.
+  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 0 } }));
+  await page.waitForTimeout(300);
+  const ts = await page.evaluate(`(${lm})().lastTs`);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(`(${lm})().lastTs`)).toBe(ts);
+});

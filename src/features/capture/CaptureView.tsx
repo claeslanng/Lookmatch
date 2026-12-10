@@ -65,7 +65,7 @@ export function CaptureView() {
       renderer.current = r;
       live.current = new LiveLut(r);
       liveMask.current = new LiveMask(r);
-      if (e2e) Object.assign(window, { __captureRenderer: r });
+      if (e2e) Object.assign(window, { __captureRenderer: r, __liveMask: liveMask.current });
     } catch (e) {
       setGlError(e instanceof Error ? e.message : String(e));
     }
@@ -79,6 +79,7 @@ export function CaptureView() {
       document.removeEventListener('visibilitychange', onVis);
       c.onChange = undefined;
       c.dispose();
+      liveMask.current?.dispose();
       set({ holding: false });
     };
   }, []);
@@ -109,8 +110,9 @@ export function CaptureView() {
         const now = performance.now();
         live.current?.tick(now);
         r.setSource(v, v.videoWidth, v.videoHeight);
-        liveMask.current?.frame(v, now);
         const s = get();
+        // Person detection only matters while the look is on screen.
+        liveMask.current?.frame(v, now, s.params.intensity > 0 && !s.bypass && !s.holding);
         r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973 }));
         frames++;
         if (now - t0 > 1000) {

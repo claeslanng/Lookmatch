@@ -134,7 +134,10 @@ vignette and glow are separate shader passes on top.*
   Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
 - **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
 - Frame rate in Capture depends on the device; it's built for 30 fps on a recent iPhone. Live Smart regions
-  segment fewer frames when the device is slow, so the preview's frame rate is protected.
+  run person detection in a background worker on a small copy of each frame, so the preview never waits for
+  it; on a slow device the silhouette updates less often but the picture stays smooth. Detection pauses while
+  Intensity is 0 or the original is showing. For comparing on a device: `?seg=gpu` tries MediaPipe's GPU
+  delegate, `?seg=main` runs detection on the UI thread (the old behaviour).
 
 ## Privacy
 

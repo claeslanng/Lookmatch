@@ -9,8 +9,8 @@ import type { RegionMaskTexture } from '../gl/Renderer';
  */
 
 const base = import.meta.env.BASE_URL;
-const MODEL = `${base}models/selfie_multiclass_256x256.tflite`;
-const WASM = `${base}mediapipe`;
+export const MODEL = `${base}models/selfie_multiclass_256x256.tflite`;
+export const WASM = `${base}mediapipe`;
 
 type Mode = 'IMAGE' | 'VIDEO';
 const instances: Partial<Record<Mode, Promise<ImageSegmenter>>> = {};
@@ -92,7 +92,7 @@ export async function segmentImage(src: ImageBitmap | HTMLCanvasElement, edge = 
 }
 
 /** Segment the current video frame (live camera). Cheap: no refinement, model resolution. */
-export async function segmentVideo(video: HTMLVideoElement, timestamp: number): Promise<RegionMask | null> {
+export async function segmentVideo(video: HTMLVideoElement | HTMLCanvasElement, timestamp: number): Promise<RegionMask | null> {
   const seg = await load('VIDEO');
   const res = seg.segmentForVideo(video, timestamp);
   try {
