@@ -281,3 +281,26 @@ almost all one colour, from both opposite sides as a matching pair (so a night s
 one edge is never cut), with lines carrying a logo or subtitles crossed. Your own photos are analysed
 the same way, and the FINISH shader leaves pixels outside the picture untouched and fits the vignette
 to the picture (`uContent`).
+
+## 12. Smart regions (added after testing real portraits)
+
+A single LUT maps equal colours to equal colours, so it can't make a bright wall dark while keeping a
+face lit. Smart regions add on-device person segmentation (MediaPipe `selfie_multiclass_256x256`,
+GPU delegate with CPU fallback; wasm runtime and model served from our own origin and cached by the
+service worker on first use).
+
+- **Analysis:** reference and photo are segmented; `regionModels` keeps stats for person and background
+  (each needs ≥3% coverage). Still masks are refined with a guided filter and tightened at the edge so
+  no halo of the old background remains.
+- **Person LUT:** tone from the reference *person* (exposure match capped at 0.5, so it isn't darkened
+  to their skin), colour from the reference's overall grade. Colour tint is read per absolute
+  lightness with saturated pixels down-weighted, and capped around the reference's neutral cast, so
+  a reference's blue jacket can't tint a black T-shirt (`stats.lumAB`, `transfer/chroma.ts`).
+- **Background LUT:** brought to the reference's backdrop-to-subject luminance ratio, relative to the
+  graded person.
+- **Shader:** GRADE mixes the person and background LUTs by the RG8 mask (`uMask`, `uLutBg`).
+- **Capture:** `LiveMask` segments video frames on a time budget (every frame when it costs <12 ms),
+  smooths the mask over time, and uploads it; `LiveLut` builds and cross-fades both LUTs. Shots use
+  the same LUTs and mask; HI RES photos are segmented at still quality.
+- Without a person in both images, or with *Smart regions* off, everything falls back to the single
+  adaptive LUT.

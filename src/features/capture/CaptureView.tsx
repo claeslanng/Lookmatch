@@ -10,7 +10,8 @@ import { IconFlip, IconLayers, Spinner, IconCamera } from '../../ui/icons';
 import { ABButton } from '../controls/CompareButtons';
 import { LookThumb } from '../library/LookThumb';
 import { Camera, cameraWasAllowed, type CameraState } from './camera';
-import { LiveLut } from './liveLut';
+import { LiveLut, wantsRegions } from './liveLut';
+import { LiveMask } from './liveMask';
 import { gradeNativePhoto, shootLive, type Shot } from './shoot';
 
 const PREF = 'lookmatch.capture';
@@ -26,6 +27,7 @@ export function CaptureView() {
   const cam = useRef<Camera | null>(null);
   const renderer = useRef<Renderer | null>(null);
   const live = useRef<LiveLut | null>(null);
+  const liveMask = useRef<LiveMask | null>(null);
   const busyShooting = useRef(false);
   const [state, setState] = useState<CameraState>({ status: 'idle', facing: 'environment', canFocus: false, canSwitch: false });
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -62,6 +64,7 @@ export function CaptureView() {
       const r = new Renderer(canvasRef.current!);
       renderer.current = r;
       live.current = new LiveLut(r);
+      liveMask.current = new LiveMask(r);
       if (e2e) Object.assign(window, { __captureRenderer: r });
     } catch (e) {
       setGlError(e instanceof Error ? e.message : String(e));
@@ -106,6 +109,7 @@ export function CaptureView() {
         const now = performance.now();
         live.current?.tick(now);
         r.setSource(v, v.videoWidth, v.videoHeight);
+        liveMask.current?.frame(v, now);
         const s = get();
         r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973 }));
         frames++;
@@ -131,15 +135,18 @@ export function CaptureView() {
     const tick = () => {
       const s = get();
       const ref = s.reference;
-      void live.current?.update(cam.current!.video, ref ? { id: ref.id, analysis: ref.analysis, fixedLut: ref.fixedLut } : null, s.params);
+      const m = liveMask.current;
+      m?.setEnabled(wantsRegions(ref?.analysis, s.params));
+      void live.current?.update(cam.current!.video, ref ? { id: ref.id, analysis: ref.analysis, fixedLut: ref.fixedLut } : null, s.params, m?.current ?? null);
     };
     tick();
     const id = setInterval(tick, 900);
     return () => clearInterval(id);
-  }, [state.status, reference?.id, params.adaptive, params.skinProtect, params.skinStrength, params.exposureMatch]);
+  }, [state.status, reference?.id, reference?.analysis?.regions, params.adaptive, params.skinProtect, params.skinStrength, params.exposureMatch, params.regions]);
 
   useEffect(() => {
     live.current?.reset();
+    liveMask.current?.clear();
   }, [state.facing]);
 
   // Canvas fit: whole frame visible (like the phone's camera), at device pixels.
@@ -179,7 +186,9 @@ export function CaptureView() {
       const s = get();
       const p = renderParams(s.params, { bypass: s.bypass });
       // Shutter saves what you see: the look, or the original when B is showing.
-      const shot = await shootLive(r, c.video, c.track, l.target, s.bypass ? { ...p, intensity: 0 } : p, prefs.saveOriginal && !s.bypass);
+      const mask = liveMask.current?.current;
+      const regions = l.bgTarget && mask ? { background: l.bgTarget, mask } : null;
+      const shot = await shootLive(r, c.video, c.track, l.target, s.bypass ? { ...p, intensity: 0 } : p, prefs.saveOriginal && !s.bypass, regions);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
