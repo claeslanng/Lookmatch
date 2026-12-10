@@ -11,7 +11,7 @@ import { LookThumb } from '../library/LookThumb';
 import { Camera, cameraWasAllowed, type CameraState } from './camera';
 import { LiveLut, wantsRegions } from './liveLut';
 import { LiveMask } from './liveMask';
-import { gradeNativePhoto, shootLive, type Shot } from './shoot';
+import { gradeNativePhoto, nativeOriginal, shootLive, shootOriginal, type Shot } from './shoot';
 
 const PREF = 'lookmatch.capture';
 type Prefs = { grid: boolean; saveOriginal: boolean };
@@ -112,7 +112,9 @@ export function CaptureView() {
         const s = get();
         // Person detection only matters while the look is on screen.
         liveMask.current?.frame(v, now, s.params.intensity > 0 && !s.bypass && !s.holding);
-        r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973 }));
+        // Intensity 0 shows the camera exactly as it is: no LUT, grain, vignette or glow.
+        const original = s.bypass || s.holding || s.params.intensity === 0;
+        r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973, bypass: original }));
         frames++;
         if (now - t0 > 1000) {
           if (e2e) Object.assign(window, { __captureFps: (frames * 1000) / (now - t0) });
@@ -185,11 +187,12 @@ export function CaptureView() {
     setFlash((n) => n + 1);
     try {
       const s = get();
-      const p = renderParams(s.params, { bypass: s.bypass });
-      // Shutter saves what you see: the look, or the original when B is showing.
+      // Shutter saves what you see: the look, or the untouched camera image at intensity 0 or when B is showing.
       const mask = liveMask.current?.current;
       const regions = l.bgTarget && mask ? { background: l.bgTarget, mask } : null;
-      const shot = await shootLive(r, c.video, c.track, l.target, s.bypass ? { ...p, intensity: 0, vignette: 0, grain: 0, bloom: 0 } : p, prefs.saveOriginal && !s.bypass, regions);
+      const shot = s.bypass || s.params.intensity === 0
+        ? await shootOriginal(c.video, c.track)
+        : await shootLive(r, c.video, c.track, l.target, renderParams(s.params, { bypass: false }), prefs.saveOriginal, regions);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
@@ -206,7 +209,9 @@ export function CaptureView() {
     setShooting('native');
     try {
       const s = get();
-      const shot = await gradeNativePhoto(r, file, l.target, renderParams(s.params), prefs.saveOriginal);
+      const shot = s.params.intensity === 0
+        ? await nativeOriginal(file)
+        : await gradeNativePhoto(r, file, l.target, renderParams(s.params), prefs.saveOriginal);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't open that photo: ${e instanceof Error ? e.message : String(e)}`);

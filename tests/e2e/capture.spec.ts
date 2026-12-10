@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { isMobile } from './helpers';
 
 declare global {
@@ -129,6 +130,67 @@ test('hi-res shot: a photo from the native camera gets the look', async ({ page 
     return { w: bmp.width, h: bmp.height };
   });
   expect(r).toEqual({ w: 1600, h: 1067 }); // full resolution of the input
+});
+
+test('intensity 0: the camera image is shown and saved untouched', async ({ page }) => {
+  await openCapture(page);
+  await pickSample(page, 'sample-warm-film');
+  // Even with strong grain, vignette and glow set, 0 means nothing at all is applied.
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ params: { ...s.params, intensity: 0, grain: 100, vignette: 100, bloom: 100 } });
+  });
+  await expect(page.getByTestId('capture-intensity-value')).toHaveText('0');
+  // Canvas vs the camera frame, and the camera against itself 120 ms later (the test camera is a
+  // moving video, and the canvas can trail it by a frame or two).
+  const compare = () => page.evaluate(async () => {
+    await new Promise((r) => setTimeout(r, 400));
+    const c = document.querySelector('[data-testid=capture-canvas]') as HTMLCanvasElement;
+    const v = document.querySelector('[data-testid=camera-video]') as HTMLVideoElement;
+    const grab = (src: CanvasImageSource) => {
+      const k = document.createElement('canvas');
+      k.width = 96; k.height = 72;
+      const x = k.getContext('2d')!;
+      x.drawImage(src, 0, 0, 96, 72);
+      return x.getImageData(0, 0, 96, 72).data;
+    };
+    const mad = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
+      let t = 0;
+      for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) t += Math.abs(a[i + k] - b[i + k]);
+      return t / (a.length * 0.75);
+    };
+    const a = grab(c), b = grab(v);
+    await new Promise((r) => setTimeout(r, 120));
+    return { look: mad(a, b), motion: mad(grab(v), b) };
+  });
+  const zero = await compare();
+  expect(zero.look).toBeLessThan(zero.motion * 2.5 + 1);
+  // The same check does catch a grade.
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ params: { ...s.params, intensity: 100 } });
+  });
+  await page.waitForFunction(() => !window.__store.getState().lutBusy);
+  const full = await compare();
+  expect(full.look).toBeGreaterThan(full.motion * 2.5 + 1);
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ params: { ...s.params, intensity: 0 } });
+  });
+
+  await page.getByTestId('save-original-toggle').click();
+  await page.getByTestId('shutter').click();
+  await page.waitForFunction(() => !!window.__lastShot, null, { timeout: 30_000 });
+  const names = await page.evaluate(() => window.__lastShot!.files.map((f) => f.name));
+  expect(names).toHaveLength(1);
+  expect(names[0]).toMatch(/-original\.jpg$/);
+
+  // A photo from the camera app comes back byte for byte.
+  await page.evaluate(() => { window.__lastShot = undefined; });
+  await page.getByTestId('hires-input').setInputFiles('tests/fixtures/photo-day.jpg');
+  await page.waitForFunction(() => window.__lastShot?.source === 'native', null, { timeout: 30_000 });
+  const size = await page.evaluate(() => window.__lastShot!.files[0].blob.size);
+  expect(size).toBe(readFileSync('tests/fixtures/photo-day.jpg').length);
 });
 
 test('camera remembers permission and restarts; controls fit one hand on a phone', async ({ page }) => {
