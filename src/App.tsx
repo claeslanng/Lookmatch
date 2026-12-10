@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { CaptureView } from './features/capture/CaptureView';
 import { LibraryView } from './features/library/LibraryView';
 import { MatchView } from './features/match/MatchView';
 import { loadLooks } from './state/library';
@@ -35,15 +36,6 @@ function TopBar() {
   );
 }
 
-function ComingSoon({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center animate-fade-in">
-      <div className="text-lg font-semibold">{title}</div>
-      <p className="max-w-sm text-sm text-white/55">{text}</p>
-    </div>
-  );
-}
-
 export default function App() {
   useKeyboard();
   useEffect(() => {
@@ -56,7 +48,7 @@ export default function App() {
       <main className="pl-safe pr-safe flex min-h-0 flex-1">
         {/* Match stays mounted so its WebGL context and state survive tab switches. */}
         <div className={mode === 'match' ? 'flex min-h-0 flex-1' : 'hidden'}><MatchView /></div>
-        {mode === 'capture' && <ComingSoon title="Capture" text="Live camera with your look applied in real time. Coming in stage 4." />}
+        {mode === 'capture' && <CaptureView />}
         {mode === 'library' && <LibraryView />}
       </main>
       <DropOverlay />

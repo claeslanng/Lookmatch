@@ -11,6 +11,9 @@ export default defineConfig({
     baseURL: 'http://localhost:4174',
     trace: 'off',
     acceptDownloads: true,
+    // A simulated camera (moving test pattern) for Capture mode, with permission granted.
+    permissions: ['camera'],
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   webServer: {
     command: 'npm run build && npx vite preview --port 4174 --strictPort',

@@ -40,3 +40,9 @@ export const Spinner = ({ className = '' }: { className?: string }) => (
     <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" />
   </svg>
 );
+export const IconFlip = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><path d="M9.5 12.5a2.7 2.7 0 0 1 4.6-1.6l.9.9M14.5 14a2.7 2.7 0 0 1-4.6 1.6l-.9-.9M15 10v1.8h-1.8M9 16.5v-1.8h1.8" /></svg>
+);
+export const IconLayers = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="7" y="7" width="13" height="13" rx="2" /><path d="M4 16V6a2 2 0 0 1 2-2h10" /></svg>
+);

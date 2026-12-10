@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
     "samples": "tsx scripts/make-samples.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:https": "HTTPS=1 vite"
   },
   "dependencies": {
     "comlink": "^4.4.2",
@@ -30,6 +31,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",

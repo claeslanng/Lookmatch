@@ -43,3 +43,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in, .animate-sheet-in { animation: none; }
 }
+
+@keyframes flash { from { opacity: 0.7; } to { opacity: 0; } }
+.animate-flash { animation: flash 260ms ease-out both; }
+@keyframes focus-ring { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+.animate-focus { animation: focus-ring 1100ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-flash, .animate-focus { animation-duration: 1ms; }
+}

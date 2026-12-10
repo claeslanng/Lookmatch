@@ -31,7 +31,7 @@ export function exportName(original: string, lookName: string, format: ExportFor
   return `${base}-${look}.${format === 'png' ? 'png' : 'jpg'}`;
 }
 
-const isTouchDevice = () => typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 1 || /iPhone|iPad|Android/i.test(navigator.userAgent));
+export const isTouchDevice = () => typeof navigator !== 'undefined' && (navigator.maxTouchPoints > 1 || /iPhone|iPad|Android/i.test(navigator.userAgent));
 
 /**
  * Hand files to the user. On phones, the share sheet ("Save Image" → Photos); otherwise

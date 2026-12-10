@@ -23,7 +23,7 @@ Status: **stage 1 (engine) built**. Sections marked *Updated* reflect decisions 
 A colour transfer maps *source stats → reference stats*, so strictly it depends on **my** photo too. A live feed and a `.cube` file have no single "my photo", so each Look has two kinds of LUT:
 
 1. **Portable LUT**: built against a *canonical source* (a synthetic "average well-exposed photo", `src/engine/prior.ts`). Stored with the Look; used for `.cube` export, thumbnails, and as the instant first frame in Capture mode.
-2. **Adaptive LUT** (**on by default**): rebuilt in the worker against the statistics of *my* photo (≈ 60–150 ms). In Capture mode a 128 px frame is analysed about once a second and the new LUT cross-fades in over 300 ms.
+2. **Adaptive LUT** (**on by default**): rebuilt in the worker against the statistics of *my* photo (≈ 60–150 ms). In Capture mode a 160 px frame is analysed about once a second; the LUT is rebuilt only when the scene's lightness or colour cast has changed noticeably, and cross-fades in over 700 ms (250 ms when you switch looks).
 
 **No day/night switch.** Exposure matching is *continuous and automatic* instead:
 
@@ -162,7 +162,7 @@ The same `Renderer` class drives the still preview, full-res export and the live
 
   In Capture mode the shutter saves what the A/B toggle shows. An "Also save original" setting saves both.
 - **Preview vs export**: the preview renders at the canvas's device-pixel size, capped at 2048px. Export renders at full resolution in **2048×2048 tiles** through an FBO; `readPixels` assembles them into an `OffscreenCanvas`, which is encoded with `convertToBlob` (JPEG q=0.95 or PNG). The tiles avoid iOS GPU memory limits. iOS also caps canvas area at about 16.7 MP; above that we encode tile strips through a small JPEG path, or fall back to downscaling with a notice. This gets verified in stage 2.
-- **Live camera**: `texImage2D(video)` once per `requestVideoFrameCallback`, falling back to `requestAnimationFrame`. At 1080p preview, the three passes cost ≈ 3 texture reads per pixel plus the optional half-res bloom, comfortably within 30 fps on an A14 or newer.
+- **Live camera**: the video frame is uploaded in place (`texSubImage2D`) once per `requestVideoFrameCallback`, falling back to `requestAnimationFrame`. At 1080p preview, the three passes cost ≈ 3 texture reads per pixel plus the optional half-res bloom, comfortably within 30 fps on an A14 or newer.
 
 ---
 
@@ -212,7 +212,7 @@ lookmatch/
 │   ├── state/store.ts            # zustand: current look, params, mode, library cache
 │   ├── features/
 │   │   ├── match/                # MatchView, DropZone, ReferencePanel (swatches, tags), BatchSheet
-│   │   ├── capture/              # CaptureView, useCamera (iOS quirks), Shutter, GridOverlay, LookCarousel
+│   │   ├── capture/              # CaptureView (+ carousel, grid), camera.ts (iOS quirks), liveLut.ts, shoot.ts
 │   │   ├── library/              # LibraryView, LookCard, rename/delete/drag reorder, .cube import/export
 │   │   └── controls/             # IntensitySlider, FineTuneDrawer, CompareSplit, HoldToCompare
 │   ├── ui/                       # Button, Sheet, Slider (large touch targets), Toast, ValueBubble
@@ -228,7 +228,7 @@ lookmatch/
 
 ## 7. iOS specifics
 
-- **Camera**: `<video playsinline muted autoplay>`; `getUserMedia` called only from a tap ("Start camera"); `facingMode` switching stops the old track first (iOS allows only one active camera). Re-acquire on `visibilitychange`. The front camera is mirrored in the preview, never in the saved photo.
+- **Camera**: `<video playsinline muted autoplay>`, kept in the document but invisible (Safari can stop updating a detached video); `getUserMedia` called from a tap ("Start camera") the first time, automatically afterwards; `facingMode` switching stops the old track first (iOS allows only one active camera). Re-acquire on `visibilitychange`. The front camera is mirrored in the preview, never in the saved photo.
 - **Shutter resolution and Chrome** (*Updated*). On iPhone every browser, Chrome included, runs on Apple's WebKit engine with the same camera API, so Chrome gives no extra resolution there. The live stream is capped at the camera track's maximum (about 4032×3024, sometimes 1920×1080), and Safari has no `ImageCapture.takePhoto()`. So the shutter has two paths:
   - **Live shot** (default): grabs the current frame at full track resolution, with the Look exactly as previewed.
   - **Hi-res shot**: opens the **native iPhone camera** (`<input type="file" accept="image/*" capture="environment">`). It returns the full-resolution still the Camera app produces (12 or 24 MP, HEIC or JPEG), and the Look is applied to it on export. You lose the live graded preview for that one shot, but get the camera's full sensor pipeline (night mode, Deep Fusion).
@@ -272,3 +272,12 @@ I'll keep the project in a local git repo with one commit per stage. There's no 
 4. **Capture**: a live shot at the track's maximum, plus a "Hi-res shot" through the native iPhone camera; `ImageCapture` full-res on Android and desktop Chrome (§7).
 6. **A/B toggle** in both modes (§5), and a **skin-protection toggle plus strength** slider (§4).
 5. Sample images: **procedurally generated** for now (§8), because this build environment can't reach image hosts.
+
+## 11. Framing (added after testing real photos)
+
+Film stills, screenshots and Instagram posts often come with bars or frames that aren't part of the
+look. `src/engine/borders.ts` finds the picture inside them before any analysis: rows/columns that are
+almost all one colour, from both opposite sides as a matching pair (so a night sky or plain wall along
+one edge is never cut), with lines carrying a logo or subtitles crossed. Your own photos are analysed
+the same way, and the FINISH shader leaves pixels outside the picture untouched and fits the vignette
+to the picture (`uContent`).

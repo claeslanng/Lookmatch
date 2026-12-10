@@ -46,6 +46,7 @@ export class Renderer {
   private srcTex: WebGLTexture | null = null;
   private srcW = 0;
   private srcH = 0;
+  private srcAlloc: [number, number] = [0, 0];
   private gradedT: Target | null = null;
   private bloomA: Target | null = null;
   private bloomB: Target | null = null;
@@ -55,6 +56,10 @@ export class Renderer {
   private lastSource: { src: SourceInput; w: number; h: number } | null = null;
   readonly maxTextureSize: number;
   lost = false;
+  /** The LUT currently uploaded. */
+  get currentLut(): LutData | null {
+    return this.lastLut;
+  }
   onRestored?: () => void;
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
@@ -90,6 +95,7 @@ export class Renderer {
     const gl = this.gl;
     this.lutTex = null;
     this.srcTex = null;
+    this.srcAlloc = [0, 0];
     this.gradedT = this.bloomA = this.bloomB = this.bloomSmall = null;
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
@@ -177,7 +183,13 @@ export class Renderer {
     // (video honours it), so the shaders flip y when sampling instead.
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    if (this.srcAlloc[0] === w && this.srcAlloc[1] === h) {
+      // Same size (every live video frame): update in place instead of reallocating.
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      this.srcAlloc = [w, h];
+    }
     this.srcW = w;
     this.srcH = h;
     this.bloomDirty = true;
