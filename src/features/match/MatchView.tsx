@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useLookPreviewsSync } from '../../state/previews';
 import { set, useStore } from '../../state/store';
 import { Sheet } from '../../ui/Sheet';
 import { IconSliders } from '../../ui/icons';
@@ -6,6 +7,7 @@ import { ABButton, SplitButton } from '../controls/CompareButtons';
 import { ExportPanel, ExportSheetBody, SaveButton } from '../controls/ExportControls';
 import { FineTune } from '../controls/FineTune';
 import { Intensity } from '../controls/Intensity';
+import { LookPicker } from './LookPicker';
 import { PhotoStrip } from './PhotoStrip';
 import { Palette, ReferenceCard } from './ReferenceCard';
 import { Stage } from './Stage';
@@ -15,9 +17,10 @@ export function MatchView() {
   const ref = useStore((s) => s.reference);
   const sheet = useStore((s) => s.sheet);
   const close = useCallback(() => set({ sheet: null }), []);
+  useLookPreviewsSync();
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1">
       {/* Image area */}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {/* While fine-tuning on a phone, the image moves up to stay visible above the sheet. */}
@@ -35,6 +38,7 @@ export function MatchView() {
         {ready && (
           <div className={`pb-safe bg-black px-4 pt-1 lg:hidden ${sheet === 'finetune' ? 'hidden' : ''}`} data-testid="mobile-controls">
             <PhotoStrip showWhenSingle={false} />
+            <LookPicker compact />
             <Intensity />
             <div className="flex items-center justify-between gap-2 pb-2">
               <button onClick={() => set({ sheet: 'reference' })} aria-label="Reference and photos" data-testid="open-reference"

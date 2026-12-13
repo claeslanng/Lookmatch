@@ -55,7 +55,9 @@ test('save looks, persist across reloads, rename, reorder, delete with undo', as
   await page.getByTestId('name-confirm').click();
   await expect(page.getByTestId('look-name').nth(1)).toHaveText('Blue hour');
 
-  // Reorder: drag the second row's handle above the first
+  // Reorder: drag the second row's handle above the first (from the top of the list: clicking the
+  // ⋯ menu may have scrolled it on a phone, now that the samples make the page longer)
+  await page.getByTestId('library').evaluate((el) => el.scrollTo(0, 0));
   const handle = page.getByTestId('drag-handle').nth(1);
   const hb = (await handle.boundingBox())!;
   const rowH = (await page.getByTestId('look-row').first().boundingBox())!.height;

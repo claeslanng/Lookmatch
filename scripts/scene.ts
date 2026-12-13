@@ -174,7 +174,9 @@ export function renderScene(w: number, h: number, opts: SceneOptions = {}): Uint
 
 // ---------- Reference grades (operate on gamma-encoded RGBA8) ----------
 
-export type GradeName = 'warm-film' | 'cool-cinematic' | 'faded-pastel' | 'bw-contrast';
+export type GradeName =
+  | 'warm-film' | 'cool-cinematic' | 'faded-pastel' | 'bw-contrast'
+  | 'ember' | 'evergreen' | 'teal-night' | 'bright-airy';
 
 const luma = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const sCurve = (x: number, k: number) => {
@@ -197,8 +199,12 @@ export function applyGrade(data: Uint8ClampedArray, w: number, h: number, grade:
       return (v(x0, y0) * (1 - tx) + v(x0 + 1, y0) * tx) * (1 - ty) + (v(x0, y0 + 1) * (1 - tx) + v(x0 + 1, y0 + 1) * tx) * ty;
     };
   };
-  const grain = grade === 'warm-film' ? grainField(0.045, 1.6) : grade === 'bw-contrast' ? grainField(0.04, 1.2) : null;
-  const vig = grade === 'warm-film' ? 0.35 : grade === 'cool-cinematic' ? 0.45 : grade === 'bw-contrast' ? 0.3 : 0.1;
+  const grain = grade === 'warm-film' ? grainField(0.045, 1.6) : grade === 'bw-contrast' ? grainField(0.04, 1.2) : grade === 'ember' ? grainField(0.025, 1.4) : null;
+  const VIG: Record<GradeName, number> = {
+    'warm-film': 0.35, 'cool-cinematic': 0.45, 'faded-pastel': 0.1, 'bw-contrast': 0.3,
+    ember: 0.5, evergreen: 0.4, 'teal-night': 0.55, 'bright-airy': 0.05,
+  };
+  const vig = VIG[grade];
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -238,6 +244,46 @@ export function applyGrade(data: Uint8ClampedArray, w: number, h: number, grade:
           r = g = b = v;
           break;
         }
+        case 'ember': {
+          // Dark and warm: everything pulled toward amber and brown, crushed shadows, glowing highlights.
+          const sat = 0.6;
+          r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+          r = sCurve(r * 0.85, 5.5); g = sCurve(g * 0.8, 5.5); b = sCurve(b * 0.72, 5.5);
+          const ls = luma(r, g, b);
+          const hi = ls ** 1.2, sh = (1 - ls) ** 2;
+          r += 0.16 * hi + 0.03 * sh; g += 0.05 * hi; b += -0.12 * hi - 0.02 * sh;
+          // greens turn olive
+          if (g > r) g = r + (g - r) * 0.35;
+          break;
+        }
+        case 'evergreen': {
+          // Lush nature: deep saturated greens, a touch of warmth in the highlights, soft contrast.
+          const sat = 1.15;
+          r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+          if (g > r && g > b) { g = g * 1.04; r = r * 0.9; b = b * 0.95; }
+          r = sCurve(r * 0.9, 4.5); g = sCurve(g * 0.92, 4.5); b = sCurve(b * 0.88, 4.5);
+          const ls = luma(r, g, b);
+          r += 0.04 * ls ** 2; g += 0.025 * (1 - ls) ** 2; b -= 0.02 * ls;
+          break;
+        }
+        case 'teal-night': {
+          // Moody: dark teal shadows and midtones, desaturated, warm skin left warm.
+          r = sCurve(r * 0.7, 5.5); g = sCurve(g * 0.76, 5.5); b = sCurve(b * 0.8, 5.5);
+          const ls = luma(r, g, b);
+          const sh = (1 - ls) ** 1.5;
+          r += -0.06 * sh; g += 0.03 * sh; b += 0.05 * sh;
+          const s2 = r > g && r > b ? 0.9 : 0.55; // keep warm tones, mute everything else
+          const l2 = luma(r, g, b);
+          r = l2 + (r - l2) * s2; g = l2 + (g - l2) * s2; b = l2 + (b - l2) * s2;
+          break;
+        }
+        case 'bright-airy': {
+          // Bright and soft: lifted exposure, gentle contrast, clean warm whites.
+          const sat = 0.8;
+          r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+          r = 0.12 + Math.pow(r, 0.72) * 0.88; g = 0.12 + Math.pow(g, 0.72) * 0.87; b = 0.12 + Math.pow(b, 0.72) * 0.84;
+          break;
+        }
       }
       // vignette
       const dx = (x / w - 0.5) * 2, dy = (y / h - 0.5) * 2;
@@ -253,7 +299,7 @@ export function applyGrade(data: Uint8ClampedArray, w: number, h: number, grade:
       out[i + 3] = 255;
     }
   }
-  if (grade === 'faded-pastel') return softBlur(out, w, h);
+  if (grade === 'faded-pastel' || grade === 'bright-airy') return softBlur(out, w, h);
   return out;
 }
 
@@ -282,6 +328,10 @@ export const SAMPLE_SEEDS: Record<GradeName, number> = {
   'cool-cinematic': 23,
   'faded-pastel': 37,
   'bw-contrast': 41,
+  ember: 53,
+  evergreen: 67,
+  'teal-night': 71,
+  'bright-airy': 83,
 };
 
 export function makeReference(grade: GradeName, w: number, h: number): Uint8ClampedArray {
