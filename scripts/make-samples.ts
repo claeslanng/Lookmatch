@@ -1,6 +1,7 @@
 /**
  * Generates the bundled sample images (public/samples):
- *   eight graded references (two or more per look family) + two neutral "my photo" scenes (day and night).
+ *   eight graded references (one or more per look family) + the neutral night "my photo" scene.
+ *   The day "my photo" is a real photo (public/samples/CREDITS.md), so it isn't generated.
  * Run: npm run samples            (everything)
  *      npm run samples -- ember   (only the named references)
  */
@@ -25,6 +26,5 @@ const grades: GradeName[] = ['warm-film', 'cool-cinematic', 'faded-pastel', 'bw-
 const only = process.argv.slice(2);
 for (const g of grades) if (!only.length || only.includes(g)) await save(`ref-${g}.jpg`, makeReference(g, W, H));
 if (!only.length) {
-  await save('photo-day.jpg', renderScene(W, H, { seed: 3 }));
   await save('photo-night.jpg', renderScene(W, H, { seed: 3, night: true }));
 }

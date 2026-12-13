@@ -244,7 +244,7 @@ lookmatch/
 
 ## 8. Sample references
 
-*Updated:* the build environment blocks image hosts, so the samples are **rendered procedurally** by `scripts/scene.ts` (a landscape with sky, sun, mountains, lake, grass, flowers, a red house and a person for skin tones) and graded by script into **warm film** (lifted blacks, warm cast, grain), **cool cinematic** (S-curve, teal shadows / warm highlights, muted greens), **faded pastel** (raised blacks, low saturation, pink/mint tint, soft) and **high-contrast B&W** (grain). There are also two neutral "my photo" scenes, day and night. Run `npm run samples` to regenerate them.
+*Updated:* the build environment blocks image hosts, so the samples are **rendered procedurally** by `scripts/scene.ts` (a landscape with sky, sun, mountains, lake, grass, flowers, a red house and a person for skin tones) and graded by script into **warm film** (lifted blacks, warm cast, grain), **cool cinematic** (S-curve, teal shadows / warm highlights, muted greens), **faded pastel** (raised blacks, low saturation, pink/mint tint, soft) and **high-contrast B&W** (grain). There is also a neutral night "my photo" scene. Run `npm run samples` to regenerate them. The day "my photo" is now a real, unedited daylight portrait from Unsplash (free licence, credited in `public/samples/CREDITS.md`): a face and skin, blue sky, grass, a white building and a colourful jacket.
 
 The tests use the same generator at 384×256, so they're deterministic and the ground-truth grades are known. Real photos can replace the bundled samples at any time (drop JPEGs in `public/samples`), and the vibe-tag thresholds should be re-checked on real photos.
 
