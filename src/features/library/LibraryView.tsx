@@ -86,7 +86,7 @@ export function LibraryView() {
   const loaded = useStore((s) => s.looksLoaded);
   const activeLookId = useStore((s) => s.reference?.lookId);
   return (
-    <div className="flex min-h-0 flex-1 justify-center overflow-y-auto" data-testid="library">
+    <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-y-auto" data-testid="library">
       <div className="pb-safe w-full max-w-2xl px-4 py-5 animate-fade-in">
         <InstallCard />
         <div className="mb-4 flex items-center justify-between gap-3">

@@ -258,7 +258,7 @@ export function CaptureView() {
   const live_ = state.status === 'live';
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-black" data-testid="capture-view">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-black" data-testid="capture-view">
       <div ref={wrapRef} className="relative min-h-0 flex-1 overflow-hidden">
         <div className="absolute inset-0 grid justify-items-center items-center max-lg:items-start">
           <div className="relative" style={fit ? { width: fit.cssW, height: fit.cssH } : { width: 0, height: 0 }}>

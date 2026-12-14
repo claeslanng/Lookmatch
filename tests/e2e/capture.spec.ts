@@ -135,5 +135,13 @@ test('camera remembers permission and restarts; controls fit one hand on a phone
       const b = (await page.getByTestId(id).boundingBox())!;
       expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(43.5);
     }
+    // The view fits the screen even when the look carousel holds more than fits (it scrolls instead).
+    const vw = page.viewportSize()!.width;
+    const view = (await page.getByTestId('capture-view').boundingBox())!;
+    expect(view.width).toBeLessThanOrEqual(vw);
+    for (const id of ['shutter', 'hires']) {
+      const b = (await page.getByTestId(id).boundingBox())!;
+      expect(b.x + b.width, id).toBeLessThanOrEqual(vw);
+    }
   }
 });
