@@ -14,7 +14,7 @@ export const SAMPLE_REFS: readonly { id: string; name: string; url: string; fami
   { id: 'sample-bright-airy', name: 'Bright & airy', url: `${base}samples/ref-bright-airy.jpg`, family: 'soft' },
 ];
 
-/** Sample "my photos": a real daylight portrait (see public/samples/CREDITS.md) and a generated night scene. */
+/** Sample "my photos": real daylight and night portraits (see public/samples/CREDITS.md). */
 export const SAMPLE_PHOTOS = [
   { name: 'photo-day.jpg', label: 'Day', url: `${base}samples/photo-day.jpg` },
   { name: 'photo-night.jpg', label: 'Night', url: `${base}samples/photo-night.jpg` },
