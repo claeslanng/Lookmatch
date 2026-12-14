@@ -69,6 +69,8 @@ export class Renderer {
   private lastSource: { src: SourceInput; w: number; h: number } | null = null;
   readonly maxTextureSize: number;
   lost = false;
+  /** Low-light noise reduction (0..1) applied before the look; the live camera turns it on. */
+  denoise = 0;
   /** The LUT currently uploaded. */
   get currentLut(): LutData | null {
     return this.lastLut;
@@ -120,7 +122,7 @@ export class Renderer {
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutBg', 'uLutSkin', 'uMask', 'uRegions', 'uHasSkin', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat', 'uLutPrev', 'uLutBgPrev', 'uFade']);
+    this.grade = this.program(GRADE_FS, ['uSrc', 'uLut', 'uLutBg', 'uLutSkin', 'uMask', 'uRegions', 'uHasSkin', 'uLutSize', 'uRect', 'uIntensity', 'uColor', 'uTone', 'uSat', 'uLutPrev', 'uLutBgPrev', 'uFade', 'uDenoise', 'uTexel']);
     this.finish = this.program(FINISH_FS, ['uGraded', 'uOrig', 'uBloom', 'uRect', 'uFull', 'uVignette', 'uGrain', 'uGrainSize', 'uBloomAmt', 'uSeed', 'uBypass', 'uSplit', 'uContent']);
     this.bright = this.program(BRIGHT_FS, ['uTex']);
     this.blur = this.program(BLUR_FS, ['uTex', 'uStep']);
@@ -337,6 +339,8 @@ export class Renderer {
     gl.uniform1f(g.u.uColor, p.color);
     gl.uniform1f(g.u.uTone, p.tone);
     gl.uniform1f(g.u.uSat, p.saturation);
+    gl.uniform1f(g.u.uDenoise, this.denoise);
+    gl.uniform2f(g.u.uTexel, 1 / Math.max(1, this.srcW), 1 / Math.max(1, this.srcH));
     this.draw();
   }
 

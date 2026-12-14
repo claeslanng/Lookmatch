@@ -92,7 +92,9 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
 
   // Shutter: a full-size still with the look applied (grey), plus the original when asked.
   await page.getByTestId('save-original-toggle').click();
-  await page.getByTestId('shutter').click();
+  // The preview holds the frame on screen while the shot renders, so read it right after the press.
+  await page.evaluate(() => { (document.querySelector('[data-testid=shutter]') as HTMLButtonElement).click(); });
+  const onScreen = await canvasMean(page);
   await page.waitForFunction(() => !!window.__lastShot, null, { timeout: 30_000 });
   const shot = await page.evaluate(async () => {
     const s = window.__lastShot!;
@@ -111,14 +113,18 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
   expect(shot.names).toHaveLength(2);
   expect(shot.names[0]).toMatch(/^lookmatch-\d{8}-\d{6}-bold-b-w\.jpg$/);
   expect(shot.names[1]).toMatch(/-original\.jpg$/);
-  expect(shot.graded.sat).toBeLessThan(6);
+  expect(shot.graded.sat).toBeLessThan(plain.sat * 0.25);
+  // What you see is what you get: the shot is graded like the frame on screen. (The fake camera's
+  // pattern moves, so the saved frame can be a frame newer than the one drawn.)
+  expect(Math.abs(shot.graded.sat - onScreen.sat)).toBeLessThan(plain.sat * 0.15);
   expect(shot.orig.sat).toBeGreaterThan(20);
   const vid = await page.evaluate(() => {
     const v = document.querySelector<HTMLVideoElement>('[data-testid=camera-video]');
     return v ? { w: v.videoWidth, h: v.videoHeight } : null;
   });
-  // At least the video frame's resolution (ImageCapture may give more).
-  expect(shot.graded.w).toBeGreaterThanOrEqual(vid?.w ?? 640);
+  // The frame on screen, at the video's resolution.
+  expect(shot.graded.w).toBe(vid?.w ?? 640);
+  expect(shot.source).toBe('frame');
   await expect(page.getByTestId('last-shot').locator('img')).toBeVisible();
 });
 

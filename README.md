@@ -107,8 +107,8 @@ around a reference are ignored when it's analysed, and bars in your own photos a
   while you stay lit. Segmentation runs as often as the device allows (every frame on a recent iPhone)
 - **A/B** shows the original instantly; press and hold the picture for a quick peek. The shutter saves what's
   showing (B saves the camera frame untouched: no vignette, grain or glow), and **Also save the original** (the layered-squares button) saves both
-- **Shutter**: on iPhone it saves the camera frame (about 1920×1440). Chrome on Android and desktop give the
-  camera's full photo resolution. **HI RES** opens the phone's own camera app instead: you get its
+- **Shutter**: saves exactly the frame you see, graded the same way (about 1920×1440 on a phone). In dim light the
+  camera's blotchy colour noise is cleaned from the shadows before the look is applied, in the preview and the shot alike. **HD** opens the phone's own camera app instead: you get its
   full-resolution photo (Night mode included), and the look is applied to it, adapted to that photo
 - tap to focus where the browser supports it (Chrome on Android); grid overlay; front/back switch
 - desktop: <kbd>Enter</kbd> takes a photo

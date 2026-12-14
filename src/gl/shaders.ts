@@ -63,11 +63,46 @@ uniform float uIntensity;
 uniform float uColor;
 uniform float uTone;
 uniform float uSat;
+uniform float uDenoise;  // live camera: low-light noise reduction, 0 = off
+uniform vec2 uTexel;     // one source pixel, in 0..1
 ${COLOR_FNS}
+vec3 srcAt(vec2 uv) { return texture(uSrc, vec2(uv.x, 1.0 - uv.y)).rgb; }
+
+// Low-light clean-up for camera frames, before the look stretches the shadows. Webcams and
+// phone video in a dim room carry blotchy colour noise and grain; averaging colour (and a little
+// lightness) with neighbours of similar lightness removes it without blurring edges. Strongest in
+// the shadows, off in the highlights. Preview and shot share this pass, so they still match.
+vec3 cleanShadows(vec2 uv, vec3 c) {
+  const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+  float y = dot(c, W);
+  float amt = uDenoise * (1.0 - smoothstep(0.06, 0.5, y));
+  if (amt <= 0.0) return c;
+  vec3 chroma = c - y;
+  float ySum = y, wSum = 1.0;
+  vec3 cSum = chroma;
+  for (int ring = 1; ring <= 2; ring++) {
+    float r = ring == 1 ? 1.5 : 3.5;
+    for (int k = 0; k < 8; k++) {
+      float a = float(k) * 0.785398 + (ring == 1 ? 0.0 : 0.392699);
+      vec3 s = srcAt(uv + vec2(cos(a), sin(a)) * r * uTexel);
+      float ys = dot(s, W);
+      float dy = (ys - y) / (0.025 + 0.06 * y);
+      float w = exp(-0.5 * dy * dy) * (ring == 1 ? 1.0 : 0.7);
+      ySum += ys * w;
+      cSum += (s - ys) * w;
+      wSum += w;
+    }
+  }
+  float yOut = mix(y, ySum / wSum, amt * 0.5);
+  vec3 cOut = mix(chroma, cSum / wSum, amt);
+  return clamp(yOut + cOut, 0.0, 1.0);
+}
+
 void main() {
   // GL space (y up). Source textures are stored top-down, so flip y when sampling them.
   vec2 uv = uRect.xy + vUv * uRect.zw;
-  vec3 src = texture(uSrc, vec2(uv.x, 1.0 - uv.y)).rgb;
+  vec3 src = srcAt(uv);
+  if (uDenoise > 0.0) src = cleanShadows(uv, src);
   float sc = (uLutSize - 1.0) / uLutSize;
   float off = 0.5 / uLutSize;
   vec3 coord = src * sc + off;
@@ -180,6 +215,10 @@ void main() {
     float w = 0.35 + 2.6 * l * (1.0 - l);
     c += n * uGrain * 0.11 * w;
   }
+
+  // Dither to break up banding in smooth dark gradients when stored as 8 bits.
+  vec2 dp = g * uFull;
+  c += (fract(52.9829189 * fract(dot(dp, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
 
   c = clamp(c, 0.0, 1.0);
   if (inBars || uBypass > 0.5 || (uSplit >= 0.0 && g.x < uSplit)) c = orig;

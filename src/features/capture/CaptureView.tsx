@@ -68,6 +68,8 @@ export function CaptureView() {
     };
     try {
       const r = new Renderer(canvasRef.current!);
+      // Camera frames in dim light are noisy; clean the shadows before the look stretches them.
+      r.denoise = 1;
       renderer.current = r;
       live.current = new LiveLut(r);
       liveMask.current = new LiveMask(r);
@@ -194,12 +196,11 @@ export function CaptureView() {
     setFlash((n) => n + 1);
     try {
       const s = get();
-      // Shutter saves what you see: the look, or the untouched camera image at intensity 0 or when B is showing.
-      const mask = liveMask.current?.current;
-      const regions = l.bgTarget && mask ? { background: l.bgTarget, mask } : null;
+      // Shutter saves what you see: the look as the preview grades it right now, or the untouched
+      // camera image at intensity 0 or when B is showing.
       const shot = s.bypass || s.params.intensity === 0
-        ? await shootOriginal(c.video, c.track)
-        : await shootLive(r, c.video, c.track, l.target, renderParams(s.params, { bypass: false }), prefs.saveOriginal, regions);
+        ? await shootOriginal(c.video)
+        : await shootLive(r, c.video, renderParams(s.params, { bypass: false }), prefs.saveOriginal);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
