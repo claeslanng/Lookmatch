@@ -12,7 +12,7 @@ import { analyzeReference } from '../src/engine/analyze';
 import { buildPortableLut, defaultParamsFor } from '../src/engine/look';
 import { applyLutRGBA } from '../src/engine/lut';
 
-const IDS = ['orange-teal', 'muted-cinematic', 'bleach-bypass', 'golden-film', 'emerald-film', 'matte-film', 'cross-process'];
+const IDS = ['orange-teal', 'muted-cinematic', 'bleach-bypass', 'golden-film', 'emerald-film', 'matte-film', 'cross-process', 'pine-shadow', 'highland', 'golden-ridge', 'stage-teal', 'high-key-mono'];
 const dir = process.argv[2] ?? '/tmp/classics';
 const OUT = join(import.meta.dirname, '..', 'public', 'presets');
 

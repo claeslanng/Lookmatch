@@ -70,6 +70,12 @@ export const PRESETS: Preset[] = [
   { id: 'emerald-film', name: 'Emerald Film', family: 'classic', category: 'classic' },
   { id: 'matte-film', name: 'Matte Film', family: 'classic', category: 'classic' },
   { id: 'cross-process', name: 'Cross Process', family: 'classic', category: 'classic' },
+  // Outdoor and adventure styles: moody greens, golden grass, cool mountain air, teal stage light.
+  { id: 'pine-shadow', name: 'Pine Shadow', family: 'classic', category: 'classic' },
+  { id: 'highland', name: 'Highland', family: 'classic', category: 'classic' },
+  { id: 'golden-ridge', name: 'Golden Ridge', family: 'classic', category: 'classic' },
+  { id: 'stage-teal', name: 'Stage Teal', family: 'classic', category: 'classic' },
+  { id: 'high-key-mono', name: 'High-Key Mono', family: 'classic', category: 'classic' },
 ];
 
 export const presetThumb = (p: Preset) => `${base}presets/${p.id}.jpg`;

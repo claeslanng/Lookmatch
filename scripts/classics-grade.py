@@ -37,6 +37,32 @@ def em(x):
     x=x*(1-green)+green*np.stack([r*0.8,g*0.95,np.minimum(1,b*1.25+0.05)],-1)
     return lift(sat(split(x,[-0.04,0.05,0.06],[0.03,-0.01,0.02]),1.0),0.05,0.97)
 G['emerald-film']=em
+
+
+# Outdoor / adventure styles: hue-selective moves (greens, yellows, blues) on top of tone.
+def hsv(x):
+    import colorsys  # noqa: F401 (vectorised below)
+    r,g,b=x[...,0],x[...,1],x[...,2]
+    mx=x.max(-1); mn=x.min(-1); d=mx-mn+1e-6
+    h=np.where(mx==r,((g-b)/d)%6,np.where(mx==g,(b-r)/d+2,(r-g)/d+4))/6
+    s_=np.where(mx>0,d/(mx+1e-6),0); return h,s_,mx
+def from_hsv(h,s_,v):
+    i=np.floor(h*6)%6; f=h*6-np.floor(h*6); p=v*(1-s_); q=v*(1-f*s_); t=v*(1-(1-f)*s_)
+    r=np.select([i==0,i==1,i==2,i==3,i==4,i==5],[v,q,p,p,t,v]); g=np.select([i==0,i==1,i==2,i==3,i==4,i==5],[t,v,v,q,p,p]); b=np.select([i==0,i==1,i==2,i==3,i==4,i==5],[p,p,t,v,v,q])
+    return np.stack([r,g,b],-1)
+def band(h,c,w): d=np.abs((h-c+0.5)%1-0.5); return np.clip(1-d/w,0,1)
+def hue_ops(x,ops):
+    h,s_,v=hsv(x)
+    for c,w,dh,ds,dv in ops:
+        m=band(h,c,w); h=(h+m*dh)%1; s_=np.clip(s_*(1+m*ds),0,1); v=np.clip(v*(1+m*dv),0,1)
+    return from_hsv(h,s_,v)
+# hue centres: red 0, orange .08, yellow .15, green .33, cyan .5, blue .62
+G['pine-shadow']=lambda x: lift(split(hue_ops(s(x**1.3,7)*0.85,[(0.27,0.14,0.04,-0.55,-0.35),(0.13,0.07,-0.03,0.3,0.0),(0.6,0.12,-0.03,-0.45,-0.15)]),[-0.02,0.01,0.02],[0.04,0.02,-0.02]),0.03,0.96)
+G['highland']=lambda x: lift(split(hue_ops(s(x,4.5),[(0.14,0.08,-0.02,0.3,0.04),(0.27,0.12,-0.05,-0.45,-0.1),(0.6,0.12,0.0,-0.4,0.02)]),[-0.01,0.01,0.03],[0.03,0.02,-0.01]),0.06,0.97)
+G['golden-ridge']=lambda x: lift(hue_ops(s(x,5.5),[(0.25,0.12,-0.13,0.35,-0.03),(0.14,0.08,-0.04,0.5,0.05),(0.6,0.12,-0.02,-0.35,0.0)]),0.03,0.98)
+G['stage-teal']=lambda x: split(hue_ops(s(x**1.2,8)*0.9,[(0.62,0.14,-0.08,0.15,-0.05),(0.5,0.1,0.0,0.1,0.0),(0.27,0.12,0.15,-0.2,-0.15)]),[-0.12,0.05,0.07],[0.05,0.02,-0.03])
+G['high-key-mono']=lambda x: np.repeat(np.clip(lift(s(lum(x),5.5),0.04,1.0)**0.8,0,1),3,-1)
+
 for k,f in G.items():
     out=(np.clip(f(base.copy()),0,1)*255+0.5).astype(np.uint8)
     Image.fromarray(out).save(f'{OUT}/{k}.png')
