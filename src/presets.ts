@@ -76,6 +76,10 @@ export const PRESETS: Preset[] = [
   { id: 'golden-ridge', name: 'Golden Ridge', family: 'classic', category: 'classic' },
   { id: 'stage-teal', name: 'Stage Teal', family: 'classic', category: 'classic' },
   { id: 'high-key-mono', name: 'High-Key Mono', family: 'classic', category: 'classic' },
+  { id: 'storm-blue', name: 'Storm Blue', family: 'classic', category: 'classic' },
+  { id: 'autumn-ember', name: 'Autumn Ember', family: 'classic', category: 'classic' },
+  { id: 'sunset-glow', name: 'Sunset Glow', family: 'classic', category: 'classic' },
+  { id: 'dark-contrast', name: 'Dark Contrast', family: 'classic', category: 'classic' },
 ];
 
 export const presetThumb = (p: Preset) => `${base}presets/${p.id}.jpg`;

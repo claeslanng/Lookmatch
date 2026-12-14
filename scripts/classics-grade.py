@@ -63,6 +63,15 @@ G['golden-ridge']=lambda x: lift(hue_ops(s(x,5.5),[(0.25,0.12,-0.13,0.35,-0.03),
 G['stage-teal']=lambda x: split(hue_ops(s(x**1.2,8)*0.9,[(0.62,0.14,-0.08,0.15,-0.05),(0.5,0.1,0.0,0.1,0.0),(0.27,0.12,0.15,-0.2,-0.15)]),[-0.12,0.05,0.07],[0.05,0.02,-0.03])
 G['high-key-mono']=lambda x: np.repeat(np.clip(lift(s(lum(x),5.5),0.04,1.0)**0.8,0,1),3,-1)
 
+# Stormy blue: darker, desaturated, blue-grey skies and cool shadows.
+G['storm-blue']=lambda x: lift(split(hue_ops(sat(s(x**1.35,7),0.55),[(0.6,0.14,0.0,0.3,-0.2),(0.27,0.12,0.12,-0.4,-0.2),(0.08,0.08,0.0,0.15,0.0)]),[-0.06,-0.01,0.05],[-0.03,0.0,0.03]),0.04,0.95)
+# Autumn ember: deep orange foliage, dark rich shadows.
+G['autumn-ember']=lambda x: lift(split(hue_ops(s(x**1.25,7),[(0.25,0.14,-0.13,0.1,-0.15),(0.12,0.08,-0.04,0.5,0.0),(0.6,0.12,0.0,-0.4,-0.1)]),[0.02,-0.01,-0.03],[0.08,0.03,-0.06]),0.03,0.97)
+# Sunset glow: golden highlights, soft cool shadows, gentle contrast.
+G['sunset-glow']=lambda x: lift(split(hue_ops(s(x**1.1,5),[(0.6,0.14,-0.06,-0.25,-0.05),(0.08,0.1,0.0,0.35,0.03)]),[-0.02,-0.02,0.06],[0.16,0.06,-0.08]),0.05,0.97)
+# Dark contrast: near-black shadows, warm skin and textures, muted colour.
+G['dark-contrast']=lambda x: split(sat(s(x**1.5,9),0.8),[0.0,0.0,0.0],[0.06,0.02,-0.04])
+
 for k,f in G.items():
     out=(np.clip(f(base.copy()),0,1)*255+0.5).astype(np.uint8)
     Image.fromarray(out).save(f'{OUT}/{k}.png')
