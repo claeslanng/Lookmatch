@@ -1,12 +1,14 @@
 /**
  * Generates the bundled sample images (public/samples):
- *   four graded references + two neutral "my photo" scenes (day and night).
- * Run: npm run samples
+ *   eight graded references (one or more per look family).
+ *   The "my photo" samples (day and night) are real photos (public/samples/CREDITS.md), so they aren't generated.
+ * Run: npm run samples            (everything)
+ *      npm run samples -- ember   (only the named references)
  */
 import sharp from 'sharp';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeReference, renderScene, type GradeName } from './scene';
+import { makeReference, type GradeName } from './scene';
 
 const OUT = join(import.meta.dirname, '..', 'public', 'samples');
 mkdirSync(OUT, { recursive: true });
@@ -20,7 +22,6 @@ async function save(name: string, data: Uint8ClampedArray, w = W, h = H) {
   console.log('wrote', name);
 }
 
-const grades: GradeName[] = ['warm-film', 'cool-cinematic', 'faded-pastel', 'bw-contrast'];
-for (const g of grades) await save(`ref-${g}.jpg`, makeReference(g, W, H));
-await save('photo-day.jpg', renderScene(W, H, { seed: 3 }));
-await save('photo-night.jpg', renderScene(W, H, { seed: 3, night: true }));
+const grades: GradeName[] = ['warm-film', 'cool-cinematic', 'faded-pastel', 'bw-contrast', 'ember', 'evergreen', 'teal-night', 'bright-airy'];
+const only = process.argv.slice(2);
+for (const g of grades) if (!only.length || only.includes(g)) await save(`ref-${g}.jpg`, makeReference(g, W, H));

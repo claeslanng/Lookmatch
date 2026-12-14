@@ -1,13 +1,20 @@
+import type { FamilyId } from './engine/families';
+
 const base = import.meta.env.BASE_URL;
 
-/** Bundled sample references (procedurally generated, see scripts/scene.ts). */
-export const SAMPLE_REFS = [
-  { id: 'sample-warm-film', name: 'Warm film', url: `${base}samples/ref-warm-film.jpg` },
-  { id: 'sample-cool-cinematic', name: 'Cool cinematic', url: `${base}samples/ref-cool-cinematic.jpg` },
-  { id: 'sample-faded-pastel', name: 'Faded pastel', url: `${base}samples/ref-faded-pastel.jpg` },
-  { id: 'sample-bw-contrast', name: 'High-contrast B&W', url: `${base}samples/ref-bw-contrast.jpg` },
-] as const;
+/** Bundled sample references (procedurally generated, see scripts/scene.ts), at least one per look family. */
+export const SAMPLE_REFS: readonly { id: string; name: string; url: string; family: FamilyId }[] = [
+  { id: 'sample-warm-film', name: 'Warm film', url: `${base}samples/ref-warm-film.jpg`, family: 'warm' },
+  { id: 'sample-cool-cinematic', name: 'Cool cinematic', url: `${base}samples/ref-cool-cinematic.jpg`, family: 'moody' },
+  { id: 'sample-faded-pastel', name: 'Faded pastel', url: `${base}samples/ref-faded-pastel.jpg`, family: 'soft' },
+  { id: 'sample-bw-contrast', name: 'High-contrast B&W', url: `${base}samples/ref-bw-contrast.jpg`, family: 'mono' },
+  { id: 'sample-ember', name: 'Ember', url: `${base}samples/ref-ember.jpg`, family: 'warm' },
+  { id: 'sample-evergreen', name: 'Evergreen', url: `${base}samples/ref-evergreen.jpg`, family: 'nature' },
+  { id: 'sample-teal-night', name: 'Teal night', url: `${base}samples/ref-teal-night.jpg`, family: 'moody' },
+  { id: 'sample-bright-airy', name: 'Bright & airy', url: `${base}samples/ref-bright-airy.jpg`, family: 'soft' },
+];
 
+/** Sample "my photos": real daylight and night portraits (see public/samples/CREDITS.md). */
 export const SAMPLE_PHOTOS = [
   { name: 'photo-day.jpg', label: 'Day', url: `${base}samples/photo-day.jpg` },
   { name: 'photo-night.jpg', label: 'Night', url: `${base}samples/photo-night.jpg` },

@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
 import {
-  analyzeReference, analyzeSource, buildAdaptiveLut, buildPortableLut, buildRegionLuts,
+  analyzeReference, analyzeSource, applyLutRGBA, buildAdaptiveLut, buildPortableLut, buildRegionLuts,
   type LookAnalysis, type LookParams, type LutData, type RegionMask, type RegionModels, type RGBAImage,
 } from '../engine';
 
@@ -29,6 +29,24 @@ const api = {
   ) {
     const res = buildAdaptiveLut(analysis, source, params, quality);
     return Comlink.transfer(res, [res.lut.data.buffer]);
+  },
+  /**
+   * A small preview of one look on one photo (colour grade only), for the look picker.
+   * Uses the adaptive build when the look has an analysis and the photo's statistics are ready.
+   */
+  previewTile(
+    look: { analysis?: LookAnalysis; lut?: LutData },
+    source: { stats: LookAnalysis['stats']; sample?: Float32Array } | null,
+    params: LookParams,
+    img: RGBAImage,
+  ): Uint8ClampedArray {
+    let lut: LutData | undefined = look.lut;
+    if (look.analysis) {
+      lut = params.adaptive && source ? buildAdaptiveLut(look.analysis, source, params, 'fast').lut : buildPortableLut(look.analysis, params, 'fast');
+    }
+    if (!lut) throw new Error('Look has no analysis or LUT');
+    const out = applyLutRGBA(lut, img.data, params.intensity / 100);
+    return Comlink.transfer(out, [out.buffer]);
   },
 };
 

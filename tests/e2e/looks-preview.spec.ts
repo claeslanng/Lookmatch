@@ -1,0 +1,75 @@
+import { expect, test } from '@playwright/test';
+import { isMobile, loadSample, waitForLook } from './helpers';
+
+/** Mean RGB of an <img> (a data URL tile). */
+async function tileMean(page: import('@playwright/test').Page, selector: string) {
+  return page.evaluate(async (sel) => {
+    const img = document.querySelector(`${sel} img`) as HTMLImageElement;
+    await img.decode();
+    const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+    const x = c.getContext('2d')!;
+    x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k];
+    return m.map((v) => v / (d.length / 4));
+  }, selector);
+}
+
+test('the look picker previews every look on my photo', async ({ page }) => {
+  await loadSample(page, 'sample-warm-film', 'day');
+  const strip = isMobile(page) ? 'look-strip-compact' : 'look-strip';
+  const tile = (id: string) => `[data-testid=${strip}] [data-testid=strip-sample-${id}]`;
+  for (const id of ['sample-bw-contrast', 'sample-ember', 'sample-evergreen']) {
+    await expect(page.locator(tile(id))).toHaveAttribute('data-preview', 'ready', { timeout: 60_000 });
+  }
+  // The B&W preview is nearly grey (75% intensity keeps a hint of colour); Ember is warmer than
+  // Evergreen; Evergreen is greener than Ember.
+  const bw = await tileMean(page, tile('sample-bw-contrast'));
+  expect(Math.max(...bw) - Math.min(...bw)).toBeLessThan(10);
+  const ember = await tileMean(page, tile('sample-ember'));
+  const green = await tileMean(page, tile('sample-evergreen'));
+  expect(ember[0] - ember[2]).toBeGreaterThan(green[0] - green[2]);
+  expect(green[1] - green[0]).toBeGreaterThan(ember[1] - ember[0]);
+
+  // Tapping a tile picks that look.
+  await page.locator(tile('sample-ember')).click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'sample-ember');
+});
+
+test('family chips narrow the looks', async ({ page }) => {
+  test.skip(isMobile(page), 'chips live in the reference panel on desktop');
+  await loadSample(page, 'sample-warm-film', 'day');
+  const strip = page.getByTestId('look-strip');
+  await expect(strip.locator('[data-testid^=strip-sample-]')).toHaveCount(8);
+  await page.getByTestId('family-nature').click();
+  await expect(strip.locator('[data-testid^=strip-sample-]')).toHaveCount(1);
+  await expect(strip.getByTestId('strip-sample-sample-evergreen')).toBeVisible();
+  await page.getByTestId('family-mono').click();
+  await expect(strip.getByTestId('strip-sample-sample-bw-contrast')).toBeVisible();
+  await expect(strip.locator('[data-testid^=strip-sample-]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(strip.locator('[data-testid^=strip-sample-]')).toHaveCount(8);
+});
+
+test('match the other photos to one of mine', async ({ page }) => {
+  test.skip(isMobile(page), 'same action on both; the desktop panel shows the photo list');
+  await loadSample(page, 'sample-cool-cinematic', 'day');
+  await page.evaluate(async () => {
+    const r = await fetch('/samples/photo-night.jpg');
+    const file = new File([await r.blob()], 'photo-night.jpg', { type: 'image/jpeg' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 100 }));
+  });
+  await page.waitForFunction(() => window.__store.getState().photos.length === 2);
+  await page.getByTestId('photo-as-reference').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id?.startsWith('photo-ref-'));
+  const active = await page.evaluate(() => {
+    const s = window.__store.getState();
+    return s.photos.find((p: any) => p.id === s.activeId).name.replace(/\.[^.]+$/, '');
+  });
+  await expect(page.getByTestId('reference-name')).toHaveText(active);
+  await expect(page.getByTestId('photo-as-reference')).toBeDisabled();
+  await waitForLook(page);
+});

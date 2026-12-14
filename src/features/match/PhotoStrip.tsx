@@ -1,4 +1,4 @@
-import { removePhoto, selectPhoto } from '../../state/actions';
+import { removePhoto, selectPhoto, matchToActivePhoto } from '../../state/actions';
 import { useStore } from '../../state/store';
 import { IconClose, IconPlus } from '../../ui/icons';
 import { choosePhotos } from './pickers';
@@ -7,8 +7,11 @@ import { choosePhotos } from './pickers';
 export function PhotoStrip({ showWhenSingle = true }: { showWhenSingle?: boolean }) {
   const photos = useStore((s) => s.photos);
   const activeId = useStore((s) => s.activeId);
+  const refId = useStore((s) => s.reference?.id);
   if (!photos.length || (!showWhenSingle && photos.length < 2)) return null;
+  const activeIsRef = refId === `photo-ref-${activeId}`;
   return (
+    <div>
     <div className="flex gap-2 overflow-x-auto py-1" data-testid="photo-strip">
       {photos.map((p) => (
         <div key={p.id} className="group relative shrink-0">
@@ -32,6 +35,13 @@ export function PhotoStrip({ showWhenSingle = true }: { showWhenSingle?: boolean
         className="grid size-14 shrink-0 place-items-center rounded-lg border border-dashed border-white/25 text-white/60 hover:text-white">
         <IconPlus />
       </button>
+    </div>
+    {showWhenSingle && photos.length > 1 && (
+      <button onClick={() => void matchToActivePhoto()} disabled={activeIsRef} data-testid="photo-as-reference"
+        className="min-h-9 text-[13px] text-accent hover:underline disabled:text-white/40 disabled:no-underline">
+        {activeIsRef ? 'This photo is the reference' : 'Match the others to this photo'}
+      </button>
+    )}
     </div>
   );
 }
