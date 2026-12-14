@@ -86,6 +86,35 @@ describe('Smart regions', () => {
     expect(L(r.background, [14, 16, 24])).toBeLessThan(55);
   });
 
+  it('keeps neutral prints and ink neutral on a skin-heavy person (no teal)', () => {
+    // Lots of warm skin, a black shirt: the light tones of the person are nearly all skin.
+    const mine = portrait({ bg: [225, 222, 215], shirt: [30, 30, 32], skin: [215, 160, 135] });
+    const r = buildRegionLuts(ref, analyzeSource(mine.img, 384, mine.mask), DEFAULT_PARAMS)!;
+    for (const g of [120, 170, 215]) {
+      const o = sampleLut(r.person, g / 255, g / 255, g / 255);
+      const [, a, b] = srgbToLab(o[0], o[1], o[2]);
+      // The reference's warm-brown cast is fine; teal (was a* ≈ −10, b* ≈ −10) is not.
+      expect(Math.hypot(a, b)).toBeLessThan(10);
+      expect(a).toBeGreaterThan(-4);
+      expect(b).toBeGreaterThan(-4);
+    }
+  });
+
+  it("moves skin towards the reference's skin: warmer for a golden reference", () => {
+    const golden = portrait({ bg: [40, 36, 30], shirt: [40, 40, 42], skin: [215, 160, 100] });
+    const pink = portrait({ bg: [40, 36, 30], shirt: [40, 40, 42], skin: [215, 150, 160] });
+    const mine = portrait({ bg: [225, 222, 215], shirt: [30, 30, 32], skin: [205, 150, 130] });
+    const src = analyzeSource(mine.img, 384, mine.mask);
+    const hue = (a: ReturnType<typeof analyzeReference>) => {
+      const o = sampleLut(buildRegionLuts(a, src, DEFAULT_PARAMS)!.person, 205 / 255, 150 / 255, 130 / 255);
+      const [, x, y] = srgbToLab(o[0], o[1], o[2]);
+      return (Math.atan2(y, x) * 180) / Math.PI;
+    };
+    const hg = hue(analyzeReference(golden.img, golden.mask)), hp = hue(analyzeReference(pink.img, pink.mask));
+    expect(hg - hp).toBeGreaterThan(6);
+    expect(hg - hp).toBeLessThan(30); // a shift, not a repaint
+  });
+
   it('falls back to one grade when either image has no person', () => {
     const noMask = analyzeSource(snapshot.img);
     expect(buildRegionLuts(ref, noMask, DEFAULT_PARAMS)).toBeNull();

@@ -18,10 +18,8 @@ export class LiveLut {
   target: LutData = identityLut(33);
   /** Smart regions: the background LUT the camera is heading to (null = whole-frame look). */
   bgTarget: LutData | null = null;
-  private shown: Float32Array = this.target.data.slice();
-  private from: Float32Array | null = null;
-  private bgShown: Float32Array | null = null;
-  private bgFrom: Float32Array | null = null;
+  private started = false;
+  private fading = false;
   private hadPerson = false;
   private fadeStart = 0;
   private fadeMs = 0;
@@ -33,51 +31,34 @@ export class LiveLut {
 
   constructor(private renderer: Renderer) {
     renderer.setLut(this.target);
+    this.started = true;
   }
 
   /** Jump (or fade) to a LUT, and to a background LUT for Smart regions (null = off). */
   set(lut: LutData, fadeMs = 0, bg: LutData | null = null) {
-    const fade = fadeMs > 0 && lut.data.length === this.shown.length;
     this.target = lut;
     this.bgTarget = bg;
-    if (!bg) {
-      this.bgShown = this.bgFrom = null;
-      this.renderer.setRegions(null);
-    } else {
-      // Fade the background from wherever it currently is (the whole-frame look, when regions
-      // are just switching on), so the backdrop darkens smoothly instead of popping.
-      const start = this.bgShown ?? this.shown;
-      this.bgFrom = fade && start.length === bg.data.length ? start.slice() : null;
-      this.bgShown = this.bgFrom ? this.bgFrom.slice() : bg.data.slice();
-      this.renderer.setRegions({ background: { size: bg.size, data: this.bgShown }, skin: null });
-    }
-    if (!fade) {
-      this.shown = lut.data.slice();
-      this.from = null;
+    if (fadeMs <= 0 || !this.started || lut.size !== this.renderer.currentLut?.size) {
+      this.started = true;
+      this.fading = false;
       this.renderer.setLut(lut);
+      this.renderer.setRegions(bg ? { background: bg, skin: null } : null);
       return;
     }
-    this.from = this.shown.slice();
+    // The cross-fade runs on the GPU: both LUTs stay as textures and the shader mixes them, so a
+    // fade costs one upload instead of a CPU blend and two uploads on every frame.
+    this.renderer.fadeTo(lut, bg);
     this.fadeStart = performance.now();
     this.fadeMs = fadeMs;
+    this.fading = true;
   }
 
   /** Advance a cross-fade; call once per frame. */
   tick(now: number) {
-    if (!this.from && !this.bgFrom) return;
+    if (!this.fading) return;
     const t = Math.min(1, (now - this.fadeStart) / this.fadeMs);
-    const k = t * t * (3 - 2 * t);
-    if (this.from) {
-      const a = this.from, b = this.target.data, out = this.shown;
-      for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * k;
-      this.renderer.setLut({ size: this.target.size, data: out });
-    }
-    if (this.bgFrom && this.bgTarget && this.bgShown) {
-      const a = this.bgFrom, b = this.bgTarget.data, out = this.bgShown;
-      for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * k;
-      this.renderer.setRegions({ background: { size: this.bgTarget.size, data: out }, skin: null });
-    }
-    if (t >= 1) this.from = this.bgFrom = null;
+    this.renderer.fadeMix = t * t * (3 - 2 * t);
+    if (t >= 1) this.fading = false;
   }
 
   /**

@@ -88,13 +88,13 @@ Match mode: pick a reference and one or more photos (or tap a sample), then adju
 **Capture** is the live camera with the look applied:
 
 - tap **Start camera** the first time (iOS needs a tap); after that it starts by itself
-- pick a look from the carousel (your saved looks, then the samples), and set **Intensity** over the camera view
+- pick one of your saved looks from the carousel (save one in Match first), and set **Intensity** over the camera view
 - the look keeps adapting to what the camera sees, about once a second, with a smooth cross-fade, so it
   stays balanced from daylight to a dark room (turn off **Adapt to my photo** in Match for a fixed look)
 - **Smart regions** work live too: with a person in view, the background gets the reference's backdrop
   while you stay lit. Segmentation runs as often as the device allows (every frame on a recent iPhone)
 - **A/B** shows the original instantly; press and hold the picture for a quick peek. The shutter saves what's
-  showing, and **Also save the original** (the layered-squares button) saves both
+  showing (B saves the camera frame untouched: no vignette, grain or glow), and **Also save the original** (the layered-squares button) saves both
 - **Shutter**: on iPhone it saves the camera frame (about 1920×1440). Chrome on Android and desktop give the
   camera's full photo resolution. **HI RES** opens the phone's own camera app instead: you get its
   full-resolution photo (Night mode included), and the look is applied to it, adapted to that photo
@@ -139,7 +139,10 @@ vignette and glow are separate shader passes on top.*
   Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
 - **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
 - Frame rate in Capture depends on the device; it's built for 30 fps on a recent iPhone. Live Smart regions
-  segment fewer frames when the device is slow, so the preview's frame rate is protected.
+  run person detection in a background worker on a small copy of each frame, so the preview never waits for
+  it; on a slow device the silhouette updates less often but the picture stays smooth. Detection pauses while
+  Intensity is 0 or the original is showing. For comparing on a device: `?seg=gpu` tries MediaPipe's GPU
+  delegate, `?seg=main` runs detection on the UI thread (the old behaviour).
 
 ## Privacy
 

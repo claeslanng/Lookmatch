@@ -14,8 +14,13 @@ export const SAMPLE_REFS: readonly { id: string; name: string; url: string; fami
   { id: 'sample-bright-airy', name: 'Bright & airy', url: `${base}samples/ref-bright-airy.jpg`, family: 'soft' },
 ];
 
-/** Sample "my photos": real daylight and night portraits (see public/samples/CREDITS.md). */
+/**
+ * Sample "my photos", all real and unedited (Unsplash License, see public/samples/CREDITS.md):
+ * a neutral portrait and city shot, plus a daylight and a night portrait.
+ */
 export const SAMPLE_PHOTOS = [
+  { name: 'photo-portrait.jpg', label: 'Portrait', url: `${base}samples/photo-portrait.jpg` },
+  { name: 'photo-city.jpg', label: 'City', url: `${base}samples/photo-city.jpg` },
   { name: 'photo-day.jpg', label: 'Day', url: `${base}samples/photo-day.jpg` },
   { name: 'photo-night.jpg', label: 'Night', url: `${base}samples/photo-night.jpg` },
 ] as const;

@@ -46,7 +46,8 @@ export function Stage() {
       frame.current = 0;
       const r = rendererRef.current;
       const s = get();
-      if (!r || !s.lut || !activePhoto(s)) return;
+      // Hidden while Capture is open: don't spend the phone's GPU on a picture nobody sees.
+      if (!r || !s.lut || !activePhoto(s) || s.mode !== 'match') return;
       r.render(renderParams(s.params));
     });
   };
@@ -111,7 +112,7 @@ export function Stage() {
     () =>
       useStore.subscribe((s, prev) => {
         if (s.params !== prev.params) rendererRef.current?.invalidate();
-        if (s.params !== prev.params || s.bypass !== prev.bypass || s.holding !== prev.holding || s.split !== prev.split) requestRender();
+        if (s.params !== prev.params || s.bypass !== prev.bypass || s.holding !== prev.holding || s.split !== prev.split || s.mode !== prev.mode) requestRender();
       }),
     [], // eslint-disable-line react-hooks/exhaustive-deps
   );

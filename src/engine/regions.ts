@@ -105,7 +105,10 @@ export function buildRegionLuts(
   const eP = base.exposureMatch === 'auto' || base.exposureMatch === undefined
     ? Math.min(0.5, autoExposure(S.person.stats, R.person.stats))
     : base.exposureMatch;
-  const whole = buildLut(S.person, { stats: analysis.stats, sample: analysis.sample }, { ...base, sot: 0, exposureMatch: eP, toneRef: R.person.stats });
+  const skinMatch = R.skin && S.skin
+    ? { src: [S.skin.stats.mean[1], S.skin.stats.mean[2]] as [number, number], ref: [R.skin.stats.mean[1], R.skin.stats.mean[2]] as [number, number] }
+    : undefined;
+  const whole = buildLut(S.person, { stats: analysis.stats, sample: analysis.sample }, { ...base, sot: 0, exposureMatch: eP, toneRef: R.person.stats, skinMatch });
   const curve = buildToneCurve(S.person.stats, R.person.stats, { exposureMatch: eP });
 
   // Light on the subject: the lit parts of the person (90th percentile of lightness), which are

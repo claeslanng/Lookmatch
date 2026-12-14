@@ -1,4 +1,5 @@
 import { LookPicker } from './LookPicker';
+import { PresetPicker } from './PresetPicker';
 import { SaveLookButton } from './SaveLook';
 import { useStore } from '../../state/store';
 import { Spinner } from '../../ui/icons';
@@ -57,6 +58,7 @@ export function ReferenceCard() {
         <div className="text-[13px] text-white/50">{busy ? 'Analysing…' : 'No reference yet.'}</div>
       )}
       <LookPicker />
+      {ref && <PresetPicker />}
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { isMobile } from './helpers';
 
 declare global {
@@ -15,6 +16,15 @@ async function openCapture(page: Page) {
   await page.getByTestId('start-camera').click();
   await expect(page.getByTestId('shutter')).toBeEnabled();
   await page.waitForFunction(() => (window.__captureFps ?? 0) > 0, null, { timeout: 20_000 });
+}
+
+/** Capture has no sample presets: pick the sample in Match, then come back (camera restarts). */
+async function pickSample(page: Page, id: string) {
+  await page.getByTestId('tab-match').click();
+  await page.getByTestId(`sample-ref-${id}`).click();
+  await page.waitForFunction((x) => window.__store.getState().reference?.id === x, id);
+  await page.getByTestId('tab-capture').click();
+  await expect(page.getByTestId('shutter')).toBeEnabled();
 }
 
 /** Mean colour of the live canvas. */
@@ -54,9 +64,12 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
   const plain = await canvasMean(page);
   expect(plain.sat).toBeGreaterThan(20);
 
-  // Pick the B&W look from the carousel: the live picture loses its colour.
-  await page.getByTestId(`carousel-sample-${bw}`).click();
-  await page.waitForFunction((id) => window.__store.getState().reference?.id === id, bw);
+  // No sample presets in Capture; with no saved looks it points to Match instead.
+  await expect(page.locator('[data-testid^=carousel-sample-]')).toHaveCount(0);
+  await expect(page.getByTestId('look-carousel-empty')).toBeVisible();
+
+  // Pick the B&W look: the live picture loses its colour.
+  await pickSample(page, bw);
   await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 100 } }));
   await expect.poll(async () => (await canvasMean(page)).sat, { timeout: 15_000 }).toBeLessThan(plain.sat * 0.25);
 
@@ -109,15 +122,75 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
 
 test('hi-res shot: a photo from the native camera gets the look', async ({ page }) => {
   await openCapture(page);
-  await page.getByTestId('carousel-sample-sample-bw-contrast').click();
-  await page.waitForFunction(() => window.__store.getState().reference?.id === 'sample-bw-contrast');
-  await page.getByTestId('hires-input').setInputFiles('public/samples/photo-day.jpg');
+  await pickSample(page, 'sample-bw-contrast');
+  await page.getByTestId('hires-input').setInputFiles('tests/fixtures/photo-day.jpg');
   await page.waitForFunction(() => window.__lastShot?.source === 'native', null, { timeout: 30_000 });
   const r = await page.evaluate(async () => {
     const bmp = await createImageBitmap(window.__lastShot!.files[0].blob);
     return { w: bmp.width, h: bmp.height };
   });
   expect(r).toEqual({ w: 1600, h: 1067 }); // full resolution of the input
+});
+
+test('intensity 0: the camera image is shown and saved untouched', async ({ page }) => {
+  await openCapture(page);
+  await pickSample(page, 'sample-warm-film');
+  // Even with strong grain, vignette and glow set, 0 means nothing at all is applied.
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ params: { ...s.params, intensity: 0, grain: 100, vignette: 100, bloom: 100 } });
+  });
+  await expect(page.getByTestId('capture-intensity-value')).toHaveText('0');
+  // Canvas vs the camera frame, and the camera against itself 120 ms later (the test camera is a
+  // moving video, and the canvas can trail it by a frame or two).
+  const compare = () => page.evaluate(async () => {
+    await new Promise((r) => setTimeout(r, 400));
+    const c = document.querySelector('[data-testid=capture-canvas]') as HTMLCanvasElement;
+    const v = document.querySelector('[data-testid=camera-video]') as HTMLVideoElement;
+    const grab = (src: CanvasImageSource) => {
+      const k = document.createElement('canvas');
+      k.width = 96; k.height = 72;
+      const x = k.getContext('2d')!;
+      x.drawImage(src, 0, 0, 96, 72);
+      return x.getImageData(0, 0, 96, 72).data;
+    };
+    const mad = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
+      let t = 0;
+      for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) t += Math.abs(a[i + k] - b[i + k]);
+      return t / (a.length * 0.75);
+    };
+    const a = grab(c), b = grab(v);
+    await new Promise((r) => setTimeout(r, 120));
+    return { look: mad(a, b), motion: mad(grab(v), b) };
+  });
+  const zero = await compare();
+  expect(zero.look).toBeLessThan(zero.motion * 2.5 + 1);
+  // The same check does catch a grade.
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ params: { ...s.params, intensity: 100 } });
+  });
+  await page.waitForFunction(() => !window.__store.getState().lutBusy);
+  const full = await compare();
+  expect(full.look).toBeGreaterThan(full.motion * 2.5 + 1);
+  await page.evaluate(() => {
+    const s = window.__store.getState();
+    window.__store.setState({ params: { ...s.params, intensity: 0 } });
+  });
+
+  await page.getByTestId('save-original-toggle').click();
+  await page.getByTestId('shutter').click();
+  await page.waitForFunction(() => !!window.__lastShot, null, { timeout: 30_000 });
+  const names = await page.evaluate(() => window.__lastShot!.files.map((f) => f.name));
+  expect(names).toHaveLength(1);
+  expect(names[0]).toMatch(/-original\.jpg$/);
+
+  // A photo from the camera app comes back byte for byte.
+  await page.evaluate(() => { window.__lastShot = undefined; });
+  await page.getByTestId('hires-input').setInputFiles('tests/fixtures/photo-day.jpg');
+  await page.waitForFunction(() => window.__lastShot?.source === 'native', null, { timeout: 30_000 });
+  const size = await page.evaluate(() => window.__lastShot!.files[0].blob.size);
+  expect(size).toBe(readFileSync('tests/fixtures/photo-day.jpg').length);
 });
 
 test('camera remembers permission and restarts; controls fit one hand on a phone', async ({ page }) => {
@@ -144,4 +217,24 @@ test('camera remembers permission and restarts; controls fit one hand on a phone
       expect(b.x + b.width, id).toBeLessThanOrEqual(vw);
     }
   }
+});
+
+test('smart regions: person detection runs in a background worker and pauses at intensity 0', async ({ page }) => {
+  await openCapture(page);
+  await pickSample(page, 'sample-bw-contrast');
+  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 100 } }));
+  type LM = { current: unknown; worker: unknown; lastMs: number; lastTs: number };
+  const lm = () => (window as unknown as { __liveMask: LM }).__liveMask;
+  // The sample's person is found in the background after the look is applied.
+  await page.waitForFunction(() => !!window.__store.getState().reference?.analysis?.regions, null, { timeout: 60_000 });
+  await page.waitForFunction(`(${lm})().current`, null, { timeout: 60_000 });
+  expect(await page.evaluate(`!!(${lm})().worker`)).toBe(true);
+  // The preview keeps running while detection works.
+  expect(await page.evaluate(() => window.__captureFps!)).toBeGreaterThan(4);
+  // Intensity 0: no new detection runs.
+  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 0 } }));
+  await page.waitForTimeout(300);
+  const ts = await page.evaluate(`(${lm})().lastTs`);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(`(${lm})().lastTs`)).toBe(ts);
 });
