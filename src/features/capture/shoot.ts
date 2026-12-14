@@ -27,7 +27,7 @@ const stamp = () => {
  * Grab the best still the browser offers: ImageCapture.takePhoto (full sensor resolution, on
  * Chrome for Android and desktop) or else the current video frame (iOS).
  */
-async function grabStill(video: HTMLVideoElement, track: MediaStreamTrack | null): Promise<{ bmp: ImageBitmap; source: 'photo' | 'frame' }> {
+async function grabStill(video: HTMLVideoElement, track: MediaStreamTrack | null): Promise<{ bmp: ImageBitmap; source: 'photo' | 'frame'; blob?: Blob }> {
   const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
   if (IC && track && track.readyState === 'live') {
     try {
@@ -35,7 +35,7 @@ async function grabStill(video: HTMLVideoElement, track: MediaStreamTrack | null
       const bmp = await decodeImage(blob);
       // Some drivers return a different crop/orientation; only use it if it matches the preview's shape.
       const ar = bmp.width / bmp.height, var_ = video.videoWidth / video.videoHeight;
-      if (Math.abs(ar - var_) < 0.02 && bmp.width >= video.videoWidth) return { bmp, source: 'photo' };
+      if (Math.abs(ar - var_) < 0.02 && bmp.width >= video.videoWidth) return { bmp, source: 'photo', blob };
       bmp.close();
     } catch {
       // fall back to the video frame
@@ -100,6 +100,51 @@ async function finish(renderer: Renderer, lut: LutData, params: RenderParams, bm
   }
   bmp.close?.();
   return { files, thumbUrl, width: w, height: h, source };
+}
+
+/** A small preview URL for the last-shot thumbnail. */
+async function thumbOf(src: Blob | ImageBitmap): Promise<string> {
+  const thumb = await createImageBitmap(src, { resizeWidth: 160, resizeQuality: 'medium' }).catch(() => null);
+  if (!thumb) return '';
+  const c = document.createElement('canvas');
+  c.width = thumb.width;
+  c.height = thumb.height;
+  c.getContext('2d')!.drawImage(thumb, 0, 0);
+  thumb.close();
+  return c.toDataURL('image/jpeg', 0.8);
+}
+
+/**
+ * Intensity 0 (or B showing the original): save exactly what the camera gave, with no renderer,
+ * LUT, grain, vignette or glow in the path. A full-res photo is saved byte for byte; a video
+ * frame is encoded once, untouched.
+ */
+export async function shootOriginal(video: HTMLVideoElement, track: MediaStreamTrack | null): Promise<Shot> {
+  const { bmp, source, blob } = await grabStill(video, track);
+  const w = bmp.width, h = bmp.height;
+  let out = blob ?? null;
+  if (!out) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d')!.drawImage(bmp, 0, 0);
+    out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.95));
+    c.width = c.height = 0;
+    if (!out) throw new Error('Could not encode the photo');
+  }
+  const thumbUrl = await thumbOf(bmp);
+  bmp.close();
+  const ext = out.type === 'image/png' ? 'png' : 'jpg';
+  return { files: [{ blob: out, name: `lookmatch-${stamp()}-original.${ext}` }], thumbUrl, width: w, height: h, source };
+}
+
+/** Intensity 0 with a photo from the camera app: hand back the file unchanged. */
+export async function nativeOriginal(file: File): Promise<Shot> {
+  const bmp = await decodeImage(file);
+  const w = bmp.width, h = bmp.height;
+  const thumbUrl = await thumbOf(bmp);
+  bmp.close();
+  return { files: [{ blob: file, name: file.name || `lookmatch-${stamp()}-original.jpg` }], thumbUrl, width: w, height: h, source: 'native' };
 }
 
 /** Live shot: the camera frame (or full-res photo where supported) with the LUT you're seeing. */

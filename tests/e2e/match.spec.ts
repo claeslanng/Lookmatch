@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderReference, srgbToLab } from '../../src/engine';
-import { canvasStats, expectNoHorizontalOverflow, isMobile, loadSample, meanAbsDiff, waitForLook } from './helpers';
+import { canvasStats, expectNoHorizontalOverflow, isMobile, dropPhoto, fixture, loadSample, meanAbsDiff, waitForLook } from './helpers';
 
 test('empty state offers reference, photo and samples', async ({ page }) => {
   await page.goto('/?e2e');
@@ -66,6 +66,7 @@ test('A/B toggle, hold-to-compare and split view', async ({ page }) => {
 test('intensity slider: drag shows the value, 0 gives the original', async ({ page }) => {
   await loadSample(page, 'sample-cool-cinematic');
   const slider = page.getByTestId('slider-intensity').filter({ visible: true });
+  await slider.scrollIntoViewIfNeeded();
   const b = (await slider.boundingBox())!;
   const y = b.y + b.height / 2;
   // Relative drag (touch-style) works for mouse too after the initial jump; drag fully left.
@@ -97,6 +98,38 @@ test('fine-tune: skin protection toggle rebuilds the look', async ({ page }) => 
   await expectNoHorizontalOverflow(page);
 });
 
+test('sample photos: the unedited portrait and city shot load and get the look', async ({ page }) => {
+  for (const photo of ['portrait', 'city'] as const) {
+    await loadSample(page, 'sample-warm-film', photo);
+    const s = await page.evaluate(() => window.__store.getState().photos.map((p: { name: string }) => p.name));
+    expect(s).toEqual([`photo-${photo}.jpg`]);
+  }
+});
+
+test('presets: a portrait and a city preset apply their look, with no Unsplash photo shipped', async ({ page }) => {
+  await page.goto('/?e2e');
+  const picker = page.getByTestId('preset-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByTestId('preset-soft-mono').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-soft-mono');
+  const ref = await page.evaluate(() => {
+    const r = window.__store.getState().reference!;
+    return { name: r.name, regions: !!r.analysis?.regions, sample: r.analysis?.sample instanceof Float32Array && r.analysis.sample.length };
+  });
+  expect(ref).toEqual({ name: 'Soft Mono', regions: true, sample: 12288 });
+  await page.getByTestId('sample-photo-portrait').click();
+  await waitForLook(page);
+  // A black-and-white look leaves the portrait nearly without colour.
+  const m = await canvasStats(page);
+  expect(Math.max(Math.abs(m.r - m.g), Math.abs(m.g - m.b))).toBeLessThan(6);
+
+  if (isMobile(page)) return;
+  const side = page.getByTestId('side-panel');
+  await side.getByTestId('preset-tab-city').click();
+  await side.getByTestId('preset-golden-hour').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-golden-hour' && !window.__store.getState().lutBusy);
+});
+
 test('night photo: auto exposure keeps it dark, manual override brightens it', async ({ page }) => {
   await loadSample(page, 'sample-warm-film', 'night');
   const auto = await canvasStats(page);
@@ -113,10 +146,9 @@ test('night photo: auto exposure keeps it dark, manual override brightens it', a
   await panel.getByTestId('slider-exposure').focus();
   await page.keyboard.press('End');
   await page.waitForFunction((b) => window.__store.getState().lut !== b && !window.__store.getState().lutBusy, before);
-  await page.waitForTimeout(400);
-  const manual = await canvasStats(page);
-  console.log('night brightness auto', (auto.r + auto.g + auto.b).toFixed(1), 'manual', (manual.r + manual.g + manual.b).toFixed(1));
-  expect(manual.r + manual.g + manual.b).toBeGreaterThan((auto.r + auto.g + auto.b) * 1.8);
+  // The new LUT reaches the canvas on a later frame; a fixed wait sometimes read the old one.
+  await expect.poll(async () => { const m = await canvasStats(page); return m.r + m.g + m.b; }, { timeout: 10_000 })
+    .toBeGreaterThan((auto.r + auto.g + auto.b) * 1.8);
 });
 
 test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }) => {
@@ -148,7 +180,7 @@ test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }
   });
   expect(name).toBe('photo-day-cool-cinematic.png');
   const exported = await sharp(Buffer.from(b64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const src = await sharp(readFileSync(join(process.cwd(), 'public/samples/photo-day.jpg'))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const src = await sharp(readFileSync(join(process.cwd(), 'tests/fixtures/photo-day.jpg'))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   expect(exported.info.width).toBe(src.info.width); // full resolution
   expect(exported.info.height).toBe(src.info.height);
 
@@ -178,15 +210,8 @@ test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }
 
 test('batch: add a second photo and export all', async ({ page }) => {
   await loadSample(page, 'sample-warm-film');
-  // Add the night sample as a second photo via the app's own action path.
-  await page.evaluate(async () => {
-    const r = await fetch('/samples/photo-night.jpg');
-    const blob = await r.blob();
-    const file = new File([blob], 'photo-night.jpg', { type: 'image/jpeg' });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 100 }));
-  });
+  // Add the night scene as a second photo, dropped in like a user would.
+  await dropPhoto(page, 'photo-night.jpg');
   await page.waitForFunction(() => window.__store.getState().photos.length === 2);
   await waitForLook(page);
   await expect(page.getByTestId('photo-strip').filter({ visible: true })).toBeVisible();
@@ -233,8 +258,9 @@ test('mobile layout: big touch targets, controls within the viewport', async ({ 
 test('bars in my photo stay untouched; only the picture gets the look', async ({ page }) => {
   await loadSample(page, 'sample-faded-pastel', 'day');
   // Drop a letterboxed version of the day sample (black bars top and bottom).
-  await page.evaluate(async () => {
-    const img = await createImageBitmap(await (await fetch('/samples/photo-day.jpg')).blob());
+  const dayB64 = readFileSync(fixture('photo-day.jpg')).toString('base64');
+  await page.evaluate(async (b64) => {
+    const img = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
     const c = document.createElement('canvas');
     c.width = img.width;
     c.height = img.height + 400;
@@ -246,7 +272,7 @@ test('bars in my photo stay untouched; only the picture gets the look', async ({
     const dt = new DataTransfer();
     dt.items.add(new File([blob], 'letterboxed.png', { type: 'image/png' }));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 300, bubbles: true, cancelable: true }));
-  });
+  }, dayB64);
   await page.waitForFunction(() => window.__store.getState().photos.length === 2);
   await page.evaluate(() => {
     const s = window.__store.getState();

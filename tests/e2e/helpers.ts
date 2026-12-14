@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 declare global {
   interface Window {
@@ -7,11 +9,31 @@ declare global {
   }
 }
 
-export async function loadSample(page: Page, ref = 'sample-warm-film', photo: 'day' | 'night' = 'day') {
+export const fixture = (name: string) => join(process.cwd(), 'tests', 'fixtures', name);
+
+/** Drops a test-fixture image onto the app as "my photo", the same way a user drags one in. */
+export async function dropPhoto(page: Page, name: string) {
+  const b64 = readFileSync(fixture(name)).toString('base64');
+  const before = await page.evaluate(() => window.__store.getState().photos.length);
+  await page.evaluate(async ([b64, name]) => {
+    const blob = await (await fetch(`data:image/jpeg;base64,${b64}`)).blob();
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], name, { type: 'image/jpeg' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, clientX: window.innerWidth - 10, clientY: 100 }));
+  }, [b64, name]);
+  await page.waitForFunction((n) => window.__store.getState().photos.length > n, before);
+}
+
+/**
+ * Loads a sample reference plus a photo. 'day' and 'night' are synthetic test scenes from
+ * tests/fixtures; 'portrait' and 'city' are the app's own sample buttons.
+ */
+export async function loadSample(page: Page, ref = 'sample-warm-film', photo: 'day' | 'night' | 'portrait' | 'city' = 'day') {
   await page.goto('/?e2e');
   await page.getByTestId(`sample-ref-${ref}`).click();
   await page.waitForFunction(() => !!window.__store.getState().reference);
-  await page.getByTestId(`sample-photo-${photo}`).click();
+  if (photo === 'portrait' || photo === 'city') await page.getByTestId(`sample-photo-${photo}`).click();
+  else await dropPhoto(page, `photo-${photo}.jpg`);
   await waitForLook(page);
 }
 

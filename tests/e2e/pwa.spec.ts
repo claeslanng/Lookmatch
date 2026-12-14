@@ -36,7 +36,7 @@ test('works offline once loaded: samples, analysis and the look', async ({ page,
   await page.reload();
   await page.getByTestId('sample-ref-sample-warm-film').click();
   await page.waitForFunction(() => !!window.__store.getState().reference);
-  await page.getByTestId('sample-photo-day').click();
+  await page.getByTestId('sample-photo-portrait').click();
   await page.waitForFunction(() => {
     const s = window.__store.getState();
     return !!s.lut && !s.lutBusy && s.photos.length === 1;

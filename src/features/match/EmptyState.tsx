@@ -3,6 +3,7 @@ import { useStore } from '../../state/store';
 import { SAMPLE_PHOTOS, SAMPLE_REFS } from '../../samples';
 import { IconImage, IconPlus, Spinner } from '../../ui/icons';
 import { choosePhotos, chooseReference } from './pickers';
+import { PresetPicker } from './PresetPicker';
 
 function Step({ n, title, sub, done, busy, thumb, onClick, testId }: {
   n: number; title: string; sub: string; done: boolean; busy: boolean; thumb?: string; onClick: () => void; testId: string;
@@ -60,8 +61,9 @@ export function EmptyState() {
         />
         <p className="hidden pt-1 text-center text-[12px] text-white/40 lg:block">or drop images anywhere</p>
 
+        {!reference && <div className="mt-5"><PresetPicker /></div>}
         <div className="mt-5">
-          <div className="mb-2 text-[11px] font-semibold tracking-wider text-white/40 uppercase">Try with samples</div>
+          <div className="mb-2 text-[11px] font-semibold tracking-wider text-white/40 uppercase">{reference ? 'Try with samples' : 'Test images'}</div>
           <div className="flex flex-wrap gap-2">
             {!reference &&
               SAMPLE_REFS.map((s) => (

@@ -20,12 +20,22 @@ export function skinWeight(L: number, a: number, b: number): number {
  * Lightness is left to the tone curve. `lookChromaGain` is the look's overall chroma ratio:
  * skin may always desaturate as much as the rest of the image does (a B&W look stays B&W).
  */
-export function protectSkin(input: Vec3, output: Vec3, strength: number, lookChromaGain = 1): Vec3 {
+export function protectSkin(
+  input: Vec3, output: Vec3, strength: number, lookChromaGain = 1, target?: { hueShift: number; chromaRatio: number },
+): Vec3 {
   if (strength <= 0) return output;
   const w = skinWeight(input[0], input[1], input[2]) * strength;
   if (w <= 0) return output;
   const hin = hueDeg(input[1], input[2]);
   const cin = Math.hypot(input[1], input[2]);
+  if (target) {
+    // Skin follows the reference's skin, within the same limits.
+    const hp = ((hin + clamp(target.hueShift, -SKIN_MAX_HUE_SHIFT, SKIN_MAX_HUE_SHIFT)) * Math.PI) / 180;
+    const cp = cin * clamp(target.chromaRatio, Math.min(SKIN_CHROMA_RANGE[0], lookChromaGain), SKIN_CHROMA_RANGE[1]);
+    output[1] = lerp(output[1], cp * Math.cos(hp), w);
+    output[2] = lerp(output[2], cp * Math.sin(hp), w);
+    return output;
+  }
   const hout = hueDeg(output[1], output[2]);
   const cout = Math.hypot(output[1], output[2]);
   const hp = ((hin + clamp(wrapDeg(hout - hin), -SKIN_MAX_HUE_SHIFT, SKIN_MAX_HUE_SHIFT)) * Math.PI) / 180;

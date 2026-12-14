@@ -64,4 +64,20 @@ describe('skin protection', () => {
       expect(Math.hypot(lab[1], lab[2])).toBeLessThan(3);
     }
   });
+  it('fades out on a nearly black-and-white look, so skin goes as grey as the rest', () => {
+    const d = renderScene(W, H, { seed: 5 });
+    for (let i = 0; i < d.length; i += 4) {
+      const y = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+      for (let k = 0; k < 3; k++) d[i + k] = y + (d[i + k] - y) * 0.08;
+    }
+    const mono = analyzeReference({ data: d, width: W, height: H });
+    const a = buildLut(src, mono, { skin: 1 }).lut;
+    const b = buildLut(src, mono, { skin: 0 }).lut;
+    for (const s of SKIN_LAB) {
+      const rgb = labToSrgb(...s);
+      const ca = srgbToLab(...sampleLut(a, rgb[0], rgb[1], rgb[2]));
+      const cb = srgbToLab(...sampleLut(b, rgb[0], rgb[1], rgb[2]));
+      expect(Math.abs(Math.hypot(ca[1], ca[2]) - Math.hypot(cb[1], cb[2]))).toBeLessThan(1.5);
+    }
+  });
 });

@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Renderer } from '../../gl/Renderer';
 import { deliver, isTouchDevice } from '../../io/export';
 import { ACCEPT } from '../../io/decode';
-import { applyLook, renderParams, setReferenceFromUrl } from '../../state/actions';
+import { applyLook, renderParams } from '../../state/actions';
 import { get, set, toast, useStore } from '../../state/store';
-import { SAMPLE_REFS } from '../../samples';
 import { Slider } from '../../ui/Slider';
 import { IconFlip, IconLayers, Spinner, IconCamera } from '../../ui/icons';
 import { ABButton } from '../controls/CompareButtons';
@@ -12,7 +11,7 @@ import { LookThumb } from '../library/LookThumb';
 import { Camera, cameraWasAllowed, type CameraState } from './camera';
 import { LiveLut, wantsRegions } from './liveLut';
 import { LiveMask } from './liveMask';
-import { gradeNativePhoto, shootLive, type Shot } from './shoot';
+import { gradeNativePhoto, nativeOriginal, shootLive, shootOriginal, type Shot } from './shoot';
 
 const PREF = 'lookmatch.capture';
 type Prefs = { grid: boolean; saveOriginal: boolean };
@@ -65,7 +64,7 @@ export function CaptureView() {
       renderer.current = r;
       live.current = new LiveLut(r);
       liveMask.current = new LiveMask(r);
-      if (e2e) Object.assign(window, { __captureRenderer: r });
+      if (e2e) Object.assign(window, { __captureRenderer: r, __liveMask: liveMask.current });
     } catch (e) {
       setGlError(e instanceof Error ? e.message : String(e));
     }
@@ -79,6 +78,7 @@ export function CaptureView() {
       document.removeEventListener('visibilitychange', onVis);
       c.onChange = undefined;
       c.dispose();
+      liveMask.current?.dispose();
       set({ holding: false });
     };
   }, []);
@@ -109,9 +109,12 @@ export function CaptureView() {
         const now = performance.now();
         live.current?.tick(now);
         r.setSource(v, v.videoWidth, v.videoHeight);
-        liveMask.current?.frame(v, now);
         const s = get();
-        r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973 }));
+        // Person detection only matters while the look is on screen.
+        liveMask.current?.frame(v, now, s.params.intensity > 0 && !s.bypass && !s.holding);
+        // Intensity 0 shows the camera exactly as it is: no LUT, grain, vignette or glow.
+        const original = s.bypass || s.holding || s.params.intensity === 0;
+        r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973, bypass: original }));
         frames++;
         if (now - t0 > 1000) {
           if (e2e) Object.assign(window, { __captureFps: (frames * 1000) / (now - t0) });
@@ -184,11 +187,12 @@ export function CaptureView() {
     setFlash((n) => n + 1);
     try {
       const s = get();
-      const p = renderParams(s.params, { bypass: s.bypass });
-      // Shutter saves what you see: the look, or the original when B is showing.
+      // Shutter saves what you see: the look, or the untouched camera image at intensity 0 or when B is showing.
       const mask = liveMask.current?.current;
       const regions = l.bgTarget && mask ? { background: l.bgTarget, mask } : null;
-      const shot = await shootLive(r, c.video, c.track, l.target, s.bypass ? { ...p, intensity: 0 } : p, prefs.saveOriginal && !s.bypass, regions);
+      const shot = s.bypass || s.params.intensity === 0
+        ? await shootOriginal(c.video, c.track)
+        : await shootLive(r, c.video, c.track, l.target, renderParams(s.params, { bypass: false }), prefs.saveOriginal, regions);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);
@@ -205,7 +209,9 @@ export function CaptureView() {
     setShooting('native');
     try {
       const s = get();
-      const shot = await gradeNativePhoto(r, file, l.target, renderParams(s.params), prefs.saveOriginal);
+      const shot = s.params.intensity === 0
+        ? await nativeOriginal(file)
+        : await gradeNativePhoto(r, file, l.target, renderParams(s.params), prefs.saveOriginal);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't open that photo: ${e instanceof Error ? e.message : String(e)}`);
@@ -408,13 +414,21 @@ const GridGlyph = () => (
   </svg>
 );
 
-/** Saved looks, then the samples; tap to switch. */
+/** Your saved looks; tap to switch. */
 function LookCarousel() {
   const looks = useStore((s) => s.looks);
   const refId = useStore((s) => s.reference?.id);
-  const busy = useStore((s) => s.referenceBusy);
   const item = (active: boolean) =>
     `relative size-14 shrink-0 overflow-hidden rounded-full border-2 transition-[border-color,transform] duration-200 active:scale-95 ${active ? 'border-accent' : 'border-transparent'}`;
+  if (!looks.length) {
+    return (
+      <div className="py-3 text-center text-[13px] text-white/60" data-testid="look-carousel-empty">
+        Save a look in{' '}
+        <button className="font-medium text-white underline underline-offset-2" onClick={() => set({ mode: 'match' })}>Match</button>{' '}
+        to use it here.
+      </div>
+    );
+  }
   return (
     <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 py-3 [scrollbar-width:none]" data-testid="look-carousel">
       {looks.map((l) => (
@@ -423,17 +437,6 @@ function LookCarousel() {
           <span className="max-w-16 truncate text-[11px] text-white/70">{l.name}</span>
         </button>
       ))}
-      {SAMPLE_REFS.map((s) => (
-        <button key={s.id} onClick={() => void setReferenceFromUrl(s.url, s.name, s.id)} className="flex shrink-0 snap-center flex-col items-center gap-1"
-          data-testid={`carousel-sample-${s.id}`} aria-pressed={refId === s.id}>
-          <span className={item(refId === s.id)}>
-            <img src={s.url} alt="" className="size-full object-cover" />
-            {busy && refId !== s.id && <span className="sr-only">Loading</span>}
-          </span>
-          <span className="max-w-16 truncate text-[11px] text-white/70">{s.name}</span>
-        </button>
-      ))}
-      {!looks.length && !refId && <span className="sr-only">Pick a look</span>}
     </div>
   );
 }

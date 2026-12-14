@@ -3,6 +3,7 @@ import type { RenderParams } from '../gl/Renderer';
 import { decodeImage, fitSize, pixelsOf, resizeBitmap, thumbnailBlob } from '../io/decode';
 import { deliver, encodePixels, exportName, type ExportFormat } from '../io/export';
 import { fetchBlob } from '../samples';
+import { loadPresetAnalysis, presetThumb, type Preset } from '../presets';
 import { engine } from '../workers/engineClient';
 import { getRenderer } from './rendererRegistry';
 import { activePhoto, get, set, toast, type Photo } from './store';
@@ -58,6 +59,30 @@ export async function setReferenceFromUrl(url: string, name: string, id?: string
   } catch (e) {
     set({ referenceBusy: false });
     toast(errorText(e));
+  }
+}
+
+/** Use a built-in preset as the reference. Its analysis (with regions) is precomputed. */
+export async function applyPreset(p: Preset) {
+  set({ referenceBusy: true });
+  try {
+    const [analysis, blob] = await Promise.all([loadPresetAnalysis(p), fetchBlob(presetThumb(p))]);
+    releaseReference();
+    lutCache.clear();
+    const keep = get().params;
+    set({
+      reference: {
+        id: `preset-${p.id}`, name: p.name, url: URL.createObjectURL(blob), blob, analysis,
+        palette: analysis.palette, tags: analysis.tags, grainSize: analysis.texture.grainSize,
+        regionState: analysis.regions ? 'found' : 'none',
+      },
+      params: { ...defaultParamsFor(analysis), intensity: keep.intensity, skinProtect: keep.skinProtect, skinStrength: keep.skinStrength, regions: keep.regions },
+    });
+    void refreshLut();
+  } catch (e) {
+    toast(errorText(e));
+  } finally {
+    set({ referenceBusy: false });
   }
 }
 
