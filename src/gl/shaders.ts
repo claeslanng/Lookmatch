@@ -69,32 +69,36 @@ ${COLOR_FNS}
 vec3 srcAt(vec2 uv) { return texture(uSrc, vec2(uv.x, 1.0 - uv.y)).rgb; }
 
 // Low-light clean-up for camera frames, before the look stretches the shadows. Webcams and
-// phone video in a dim room carry blotchy colour noise and grain; averaging colour (and a little
-// lightness) with neighbours of similar lightness removes it without blurring edges. Strongest in
-// the shadows, off in the highlights. Preview and shot share this pass, so they still match.
+// phone video in a dim room carry blotchy colour noise a few pixels wide, and a look that pulls
+// hues apart (teal shadows, warm skin) turns it into red and blue mottling. Colour is averaged
+// with neighbours of similar lightness out to ~8 px (edges stay put, and the eye barely sees
+// colour detail anyway); lightness gets a lighter touch in the shadows only. Preview and shot
+// share this pass, so they still match.
 vec3 cleanShadows(vec2 uv, vec3 c) {
   const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   float y = dot(c, W);
-  float amt = uDenoise * (1.0 - smoothstep(0.06, 0.5, y));
-  if (amt <= 0.0) return c;
-  vec3 chroma = c - y;
+  float dark = 1.0 - smoothstep(0.05, 0.55, y);
+  float cAmt = uDenoise * mix(0.55, 1.0, dark);
+  float yAmt = uDenoise * 0.5 * dark;
+  float sigma = 0.03 + 0.08 * y;
   float ySum = y, wSum = 1.0;
-  vec3 cSum = chroma;
-  for (int ring = 1; ring <= 2; ring++) {
-    float r = ring == 1 ? 1.5 : 3.5;
+  vec3 cSum = c - y;
+  for (int ring = 0; ring < 3; ring++) {
+    float r = ring == 0 ? 2.0 : (ring == 1 ? 4.5 : 8.0);
+    float rw = ring == 0 ? 1.0 : (ring == 1 ? 0.8 : 0.6);
     for (int k = 0; k < 8; k++) {
-      float a = float(k) * 0.785398 + (ring == 1 ? 0.0 : 0.392699);
+      float a = float(k) * 0.785398 + float(ring) * 0.261799;
       vec3 s = srcAt(uv + vec2(cos(a), sin(a)) * r * uTexel);
       float ys = dot(s, W);
-      float dy = (ys - y) / (0.025 + 0.06 * y);
-      float w = exp(-0.5 * dy * dy) * (ring == 1 ? 1.0 : 0.7);
+      float dy = (ys - y) / sigma;
+      float w = exp(-0.5 * dy * dy) * rw;
       ySum += ys * w;
       cSum += (s - ys) * w;
       wSum += w;
     }
   }
-  float yOut = mix(y, ySum / wSum, amt * 0.5);
-  vec3 cOut = mix(chroma, cSum / wSum, amt);
+  float yOut = mix(y, ySum / wSum, yAmt);
+  vec3 cOut = mix(c - y, cSum / wSum, cAmt);
   return clamp(yOut + cOut, 0.0, 1.0);
 }
 
