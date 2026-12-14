@@ -10,7 +10,7 @@ export const SAMPLE_REFS: readonly { id: string; name: string; url: string; fami
   { id: 'sample-bw-contrast', name: 'Bold B&W', url: `${base}samples/ref-bw-contrast.jpg`, family: 'mono' },
   { id: 'sample-ember', name: 'Ember', url: `${base}samples/ref-ember.jpg`, family: 'warm' },
   { id: 'sample-evergreen', name: 'Evergreen', url: `${base}samples/ref-evergreen.jpg`, family: 'nature' },
-  { id: 'sample-teal-night', name: 'Teal night', url: `${base}samples/ref-teal-night.jpg`, family: 'moody' },
+  { id: 'sample-teal-night', name: 'Teal night', url: `${base}samples/ref-teal-night.jpg`, family: 'night' },
   { id: 'sample-bright-airy', name: 'Bright & airy', url: `${base}samples/ref-bright-airy.jpg`, family: 'soft' },
 ];
 

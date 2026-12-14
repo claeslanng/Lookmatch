@@ -15,6 +15,8 @@
   Resized, otherwise unedited. Neutral, ungraded shots, so the look being tried is the only grade on them.
 - `../presets/`: each preset is only the colour analysis of an Unsplash photo (credited in `src/presets.ts`)
   plus a thumbnail of `photo-portrait.jpg` or `photo-city.jpg` in that look. The source photos are not included.
+  The Classics (Orange & Teal, Bleach Bypass…) are our own grades of the sample photos above
+  (`scripts/classics-grade.py`, `scripts/make-classics.ts`), not copies of anyone's presets.
 - `ref-*.jpg` (the eight reference looks, shown as "Test images"): real photos from Unsplash, free to use under the
   [Unsplash License](https://unsplash.com/license), resized to at most 1600 px, otherwise unedited. Each was picked
   because its own colour already shows that look:

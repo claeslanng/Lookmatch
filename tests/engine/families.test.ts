@@ -8,7 +8,7 @@ const EXPECTED: Record<GradeName, FamilyId> = {
   'warm-film': 'warm',
   ember: 'warm',
   'cool-cinematic': 'moody',
-  'teal-night': 'moody',
+  'teal-night': 'night',
   evergreen: 'nature',
   'faded-pastel': 'soft',
   'bright-airy': 'soft',

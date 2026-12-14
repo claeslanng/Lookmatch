@@ -5,7 +5,6 @@ import { PRESETS, presetThumb, type Preset } from '../presets';
 import { SAMPLE_REFS } from '../samples';
 import { applyLook, applyPreset, setReferenceFromUrl } from './actions';
 import { useFavourites } from './favourites';
-import { usePreviews } from './previews';
 import { get, setParams, useStore } from './store';
 
 /**
@@ -13,12 +12,13 @@ import { get, setParams, useStore } from './store';
  * the film-style test images. The picker, the camera and the Looks tab all show this same list, so a
  * look is never in one place and missing from another.
  */
-export type Section = 'saved' | 'portrait' | 'city' | 'film';
+export type Section = 'saved' | 'portrait' | 'city' | 'classic' | 'film';
 
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'saved', label: 'Your looks' },
   { id: 'portrait', label: 'Portrait' },
   { id: 'city', label: 'City' },
+  { id: 'classic', label: 'Classics' },
   { id: 'film', label: 'Film & mood' },
 ];
 
@@ -58,7 +58,7 @@ const familyRank = (f: FamilyId | null) => (f ? FAMILIES.findIndex((x) => x.id =
 export const BUILT_IN: CatalogItem[] = [
   ...PRESETS.map((p): CatalogItem => ({
     key: `preset-${p.id}`, name: p.name, section: p.category, family: p.family, thumb: presetThumb(p), preset: p,
-    title: `${p.name} · look from a photo by ${p.credit} on Unsplash`,
+    title: p.credit ? `${p.name} · look from a photo by ${p.credit} on Unsplash` : `${p.name} · a classic grading style`,
   })),
   ...SAMPLE_REFS.map((s): CatalogItem => ({ key: s.id, name: s.name, section: 'film', family: s.family, thumb: s.url, sample: s, title: s.name })),
 ]
@@ -92,10 +92,8 @@ export function isCurrent(item: CatalogItem, ref: { id: string; lookId?: string 
 
 const LAST = 'lookmatch.last-look';
 const DEFAULT_LOOK = 'preset-warm-fade';
-/** Strength a look starts at, and the gentler start for looks that would wash a photo out. */
+/** Strength every built-in look starts at. */
 const START_STRENGTH = 75;
-const GENTLE_STRENGTH = 55;
-let dimmed = false;
 
 /** Put a look on screen. Remembers it, so the next photo starts with the look you used last. */
 export async function applyItem(item: CatalogItem) {
@@ -109,27 +107,8 @@ export async function applyItem(item: CatalogItem) {
   } catch {
     /* private mode */
   }
-  guardStrength(item.key);
-}
-
-/**
- * Strength guard: a look whose preview on your photo washes it out starts at a gentler strength.
- * Saved looks keep the strength they were saved with.
- */
-function guardStrength(key: string) {
-  if (get().reference?.lookId) {
-    dimmed = false;
-    return;
-  }
-  const note = usePreviews.getState().notes[key];
-  const intensity = get().params.intensity;
-  if (note === 'strong' && intensity > GENTLE_STRENGTH) {
-    setParams({ intensity: GENTLE_STRENGTH });
-    dimmed = true;
-  } else if (note !== 'strong' && dimmed && intensity === GENTLE_STRENGTH) {
-    setParams({ intensity: START_STRENGTH });
-    dimmed = false;
-  }
+  // Every built-in look and sample starts at the default strength; saved looks keep their own.
+  if (!get().reference?.lookId) setParams({ intensity: START_STRENGTH });
 }
 
 /** The look a new photo starts with: the one you used last, else a gentle built-in one. */
