@@ -4,11 +4,12 @@ import type { LookAnalysis } from './types';
  * Look families: broad mood and colour groups for browsing looks ("warm and dark", "nature greens"…).
  * A look's family is worked out from its analysis, so saved looks are grouped without any tagging.
  */
-export type FamilyId = 'warm' | 'moody' | 'nature' | 'soft' | 'mono';
+export type FamilyId = 'warm' | 'moody' | 'night' | 'nature' | 'soft' | 'mono';
 
 export const FAMILIES: { id: FamilyId; label: string }[] = [
   { id: 'warm', label: 'Warm' },
   { id: 'moody', label: 'Cool & moody' },
+  { id: 'night', label: 'Night & neon' },
   { id: 'nature', label: 'Nature' },
   { id: 'soft', label: 'Soft & bright' },
   { id: 'mono', label: 'Black & white' },
@@ -44,6 +45,8 @@ function histShare(a: LookAnalysis, fromBin: number, toBin: number): number {
 export function lookFamily(a: LookAnalysis): FamilyId {
   const g = a.grade;
   if (a.saturation.overall < 0.12 || a.tags.includes('b&w')) return 'mono';
+  // Night & neon: mostly dark, with strong colour in what light there is.
+  if (histShare(a, 0, 24) > 0.45 && a.saturation.overall > 0.3) return 'night';
   // Soft & bright: mostly light, with almost nothing in the deep shadows.
   const bright = histShare(a, 40, 64);
   const dark = histShare(a, 0, 24);
