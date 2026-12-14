@@ -18,7 +18,7 @@ const TABS: { id: Mode; label: string }[] = [
 function TopBar() {
   const mode = useStore((s) => s.mode);
   return (
-    <header className="pt-safe pl-safe pr-safe relative z-20 shrink-0 border-b border-white/8 bg-black">
+    <header className="pt-safe-bar pl-safe pr-safe relative z-20 shrink-0 border-b border-white/8 bg-black">
       <div className="flex h-12 items-center justify-between px-4">
         <div className="text-[15px] font-semibold tracking-tight">
           Look<span className="text-accent">match</span>

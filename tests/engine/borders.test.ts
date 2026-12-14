@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import sharp from 'sharp';
 import { detectContent, trimBorders } from '../../src/engine/borders';
 import { analyzeReference } from '../../src/engine/analyze';
 import type { RGBAImage } from '../../src/engine/types';
@@ -67,6 +68,12 @@ describe('border trimming', () => {
   it('leaves unframed pictures whole, including a dark night shot', () => {
     for (const img of [nightPhoto(), dayPhoto(), ...GRADES.map((g) => reference(g))])
       expect(detectContent(img)).toEqual({ x: 0, y: 0, width: img.width, height: img.height });
+  });
+
+  it('leaves the real night sample whole (its dark edges are picture, not bars)', async () => {
+    const { data, info } = await sharp('public/samples/photo-night.jpg').resize(512).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const img = { data: new Uint8ClampedArray(data), width: info.width, height: info.height };
+    expect(detectContent(img)).toEqual({ x: 0, y: 0, width: img.width, height: img.height });
   });
 
   it('keeps a plain sky or wall along one edge (not a frame)', () => {

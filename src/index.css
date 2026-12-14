@@ -24,6 +24,9 @@ body {
 input, textarea { -webkit-user-select: text; user-select: text; }
 
 .pt-safe { padding-top: env(safe-area-inset-top); }
+/* The top bar: clear the iPhone status bar by a little more than the inset, so the clock and
+   the tabs don't run into each other. */
+.pt-safe-bar { padding-top: calc(env(safe-area-inset-top) + 10px); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .pl-safe { padding-left: env(safe-area-inset-left); }
 .pr-safe { padding-right: env(safe-area-inset-right); }

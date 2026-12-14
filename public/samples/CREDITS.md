@@ -18,12 +18,14 @@
 - `ref-*.jpg` (the eight reference looks, shown as "Test images"): real photos from Unsplash, free to use under the
   [Unsplash License](https://unsplash.com/license), resized to at most 1600 px, otherwise unedited. Each was picked
   because its own colour already shows that look:
-  - `ref-warm-film.jpg`: golden, hazy hills (https://images.unsplash.com/photo-1469474968028-56623f02e42e)
+  - `ref-warm-film.jpg`: portrait at the sea on Kodak Gold 200 by Sasha Matveeva
+    ([Unsplash](https://unsplash.com/photos/young-woman-with-long-dark-hair-by-the-ocean-lTAJfwERX00))
   - `ref-cool-cinematic.jpg`: city street at blue dusk (https://images.unsplash.com/photo-1519501025264-65ba15a82390)
   - `ref-faded-pastel.jpg`: pastel, misty mountain layers (https://images.unsplash.com/photo-1500534314209-a25ddb2bd429)
   - `ref-bw-contrast.jpg`: black-and-white portrait by Janko Ferlič
     ([Unsplash](https://unsplash.com/photos/grayscale-photography-of-man-FMNRnXT4ffg))
   - `ref-ember.jpg`: deep red sunset (https://images.unsplash.com/photo-1495567720989-cebdbdd97913)
   - `ref-evergreen.jpg`: sunlit forest path (https://images.unsplash.com/photo-1441974231531-c6227db76b6e)
-  - `ref-teal-night.jpg`: starry mountain night (https://images.unsplash.com/photo-1519681393784-d120267933ba)
+  - `ref-teal-night.jpg`: teal-lit shopfront and street at night
+    ([Unsplash](https://unsplash.com/photos/motorcycles-and-people-passing-by-at-night-time-IrGyuTSrkK4))
   - `ref-bright-airy.jpg`: bright beach at sunrise (https://images.unsplash.com/photo-1507525428034-b723cf961d3e)

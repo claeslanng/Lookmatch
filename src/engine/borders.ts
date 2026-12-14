@@ -8,8 +8,9 @@ export interface Rect { x: number; y: number; width: number; height: number }
  * not part of a look, so analysis only ever sees the picture itself.
  *
  * A row or column is framing when nearly all its pixels share one colour:
- * - dark bars (luma < 0.3): ≥ 92% of pixels within tolerance; lines carrying a channel logo
- *   or subtitles are crossed.
+ * - dark bars (luma < 0.3): ≥ 98% of pixels within tolerance; lines carrying a channel logo
+ *   or subtitles are crossed. (Real bars are flat; the dark edge of a night photo only looks flat,
+ *   ~93% of it, and must never be cut out.)
  * - light or coloured frames: ≥ 97% within tolerance.
  * Either way the opposite side needs a matching frame of similar colour and size. That keeps
  * a night sky, a clear sky or a plain wall at one edge of a real photo from being cut away.
@@ -32,7 +33,7 @@ export function detectContent(img: RGBAImage): Rect {
       if (Math.max(Math.abs(ch[0][k] - med[0]), Math.abs(ch[1][k] - med[1]), Math.abs(ch[2][k] - med[2])) < 0.05) near++;
     const dark = 0.2126 * med[0] + 0.7152 * med[1] + 0.0722 * med[2] < 0.3;
     // weak: mostly bar with something drawn on it (a logo, subtitles).
-    return { ok: near / n >= (dark ? 0.92 : 0.97), weak: dark && near / n >= 0.55, dark, rgb: med };
+    return { ok: near / n >= (dark ? 0.98 : 0.97), weak: dark && near / n >= 0.55, dark, rgb: med };
   };
   const colAt = (x: number) => line(h, (k) => px(x, k));
   const rowAt = (y: number) => line(w, (k) => px(k, y));
