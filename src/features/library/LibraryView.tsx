@@ -4,6 +4,8 @@ import type { Look } from '../../engine/types';
 import { setReferenceFromUrl } from '../../state/actions';
 import { deleteLook, exportCube, importCubes, openLook, renameLook, reorderLooks } from '../../state/library';
 import { set, useStore } from '../../state/store';
+import { FAMILIES, familyLabel } from '../../engine/families';
+import { familyOfLook } from '../match/LookPicker';
 import { SAMPLE_REFS } from '../../samples';
 import { NameDialog } from '../../ui/Dialog';
 import { SortableList } from '../../ui/SortableList';
@@ -39,6 +41,7 @@ function LookRow({ look, handle, dragging, active, index }: { look: Look; handle
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const tags = lookTags(look);
+  const family = familyOfLook(look);
   return (
     <div
       className={`rounded-2xl border bg-panel transition-shadow ${active ? 'border-accent/70' : 'border-white/8'} ${dragging ? 'shadow-2xl shadow-black ring-1 ring-white/20' : ''}`}
@@ -53,6 +56,7 @@ function LookRow({ look, handle, dragging, active, index }: { look: Look; handle
             <div className="flex items-baseline gap-2">
               <span className="truncate text-[15px] font-semibold" data-testid="look-name">{look.name}</span>
               {index < 9 && <kbd className="hidden text-[11px] text-white/30 lg:inline">{index + 1}</kbd>}
+              {family && <span className="shrink-0 rounded bg-white/10 px-1.5 text-[10px] font-semibold tracking-wide text-white/60 uppercase" data-testid="look-family">{familyLabel(family)}</span>}
               {look.source === 'cube' && <span className="rounded bg-white/10 px-1.5 text-[10px] font-semibold tracking-wide text-white/60 uppercase">LUT</span>}
             </div>
             <PaletteStrip look={look} className="h-2 max-w-48" />
@@ -115,12 +119,15 @@ export function LibraryView() {
         />
 
         <h2 className="mt-8 mb-2 text-[11px] font-semibold tracking-wider text-white/40 uppercase">Samples</h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {SAMPLE_REFS.map((s) => (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="sample-families">
+          {FAMILIES.flatMap((f) => SAMPLE_REFS.filter((s) => s.family === f.id)).map((s) => (
             <button key={s.id} onClick={() => { void setReferenceFromUrl(s.url, s.name, s.id); set({ mode: 'match' }); }}
               className="overflow-hidden rounded-xl border border-white/8 bg-panel text-left hover:border-white/20">
               <img src={s.url} alt="" className="aspect-[3/2] w-full object-cover" />
-              <div className="px-3 py-2 text-[13px]">{s.name}</div>
+              <div className="px-3 py-2">
+                <div className="text-[13px]">{s.name}</div>
+                <div className="text-[11px] text-white/45">{familyLabel(s.family)}</div>
+              </div>
             </button>
           ))}
         </div>

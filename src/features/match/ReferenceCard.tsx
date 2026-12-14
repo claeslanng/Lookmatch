@@ -1,8 +1,7 @@
-import { applyLook } from '../../state/actions';
-import { LookThumb } from '../library/LookThumb';
+import { LookPicker } from './LookPicker';
+import { PresetPicker } from './PresetPicker';
 import { SaveLookButton } from './SaveLook';
 import { useStore } from '../../state/store';
-import { PresetPicker } from './PresetPicker';
 import { Spinner } from '../../ui/icons';
 import { chooseReference } from './pickers';
 
@@ -34,7 +33,6 @@ export function Tags() {
 export function ReferenceCard() {
   const ref = useStore((s) => s.reference);
   const busy = useStore((s) => s.referenceBusy);
-  const looks = useStore((s) => s.looks);
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -59,14 +57,7 @@ export function ReferenceCard() {
       ) : (
         <div className="text-[13px] text-white/50">{busy ? 'Analysing…' : 'No reference yet.'}</div>
       )}
-      <div className="flex gap-2 overflow-x-auto pb-1" data-testid="look-strip">
-        {looks.map((l, i) => (
-          <button key={l.id} onClick={() => applyLook(l)} title={i < 9 ? `${l.name} (${i + 1})` : l.name} data-testid="strip-look"
-            className={`relative size-12 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${ref?.lookId === l.id ? 'border-accent' : 'border-transparent hover:border-white/30'}`}>
-            <LookThumb look={l} className="size-full" />
-          </button>
-        ))}
-      </div>
+      <LookPicker />
       {ref && <PresetPicker />}
     </section>
   );

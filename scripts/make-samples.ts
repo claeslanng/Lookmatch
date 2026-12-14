@@ -1,8 +1,10 @@
 /**
- * Generates the bundled sample references (public/samples) and the two neutral
- * test scenes (tests/fixtures, day and night) the e2e tests use as "my photo".
- * The sample photos shown in the app (portrait, city) are real photos, not generated.
- * Run: npm run samples
+ * Generates the bundled sample images (public/samples):
+ *   eight graded references (one or more per look family).
+ *   The "my photo" samples are real photos (public/samples/CREDITS.md), so they aren't generated.
+ *   Also the two neutral synthetic scenes (tests/fixtures, day and night) the e2e tests use as "my photo".
+ * Run: npm run samples            (everything)
+ *      npm run samples -- ember   (only the named references)
  */
 import sharp from 'sharp';
 import { mkdirSync } from 'node:fs';
@@ -24,7 +26,10 @@ async function save(name: string, data: Uint8ClampedArray, w = W, h = H, dir = O
   console.log('wrote', name);
 }
 
-const grades: GradeName[] = ['warm-film', 'cool-cinematic', 'faded-pastel', 'bw-contrast'];
-for (const g of grades) await save(`ref-${g}.jpg`, makeReference(g, W, H));
-await save('photo-day.jpg', renderScene(W, H, { seed: 3 }), W, H, FIXTURES);
-await save('photo-night.jpg', renderScene(W, H, { seed: 3, night: true }), W, H, FIXTURES);
+const grades: GradeName[] = ['warm-film', 'cool-cinematic', 'faded-pastel', 'bw-contrast', 'ember', 'evergreen', 'teal-night', 'bright-airy'];
+const only = process.argv.slice(2);
+for (const g of grades) if (!only.length || only.includes(g)) await save(`ref-${g}.jpg`, makeReference(g, W, H));
+if (!only.length) {
+  await save('photo-day.jpg', renderScene(W, H, { seed: 3 }), W, H, FIXTURES);
+  await save('photo-night.jpg', renderScene(W, H, { seed: 3, night: true }), W, H, FIXTURES);
+}

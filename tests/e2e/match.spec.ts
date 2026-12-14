@@ -157,7 +157,17 @@ test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }
   await page.evaluate(() => {
     const s = window.__store.getState();
     window.__store.setState({ params: { ...s.params, grain: 0, bloom: 0, vignette: 60, intensity: 85, color: 90, saturation: 80, tone: 100 } });
+    // PNG: JPEG artefacts on a detailed real photo (hair, embroidery) would dominate the p99 difference.
+    window.__store.setState({ exportFormat: 'png' });
   });
+  // The CPU reference applies one LUT to the whole picture, so compare without Smart regions (the
+  // day sample has a person in it, whose region LUTs the reference renderer doesn't model).
+  if (isMobile(page)) await page.getByTestId('open-finetune').click();
+  const panel = isMobile(page) ? page.getByTestId('sheet-finetune') : page.getByTestId('side-panel');
+  await panel.getByTestId('toggle-regions').click();
+  await page.waitForFunction(() => { const s = window.__store.getState(); return s.params.regions === false && !s.regionLuts && !s.lutBusy; });
+  await waitForLook(page);
+  if (isMobile(page)) await page.keyboard.press('Escape');
   const download = isMobile(page) ? page.getByTestId('save') : page.getByTestId('export');
   await download.click();
   await page.waitForFunction(() => !!window.__lastExport?.length, null, { timeout: 60_000 });
@@ -168,7 +178,7 @@ test('export matches the CPU reference render (mean ΔE < 1.5)', async ({ page }
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     return { b64: btoa(s), name: f.name };
   });
-  expect(name).toBe('photo-day-cool-cinematic.jpg');
+  expect(name).toBe('photo-day-cool-cinematic.png');
   const exported = await sharp(Buffer.from(b64, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const src = await sharp(readFileSync(join(process.cwd(), 'tests/fixtures/photo-day.jpg'))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   expect(exported.info.width).toBe(src.info.width); // full resolution

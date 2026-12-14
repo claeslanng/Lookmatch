@@ -86,6 +86,17 @@ export async function applyPreset(p: Preset) {
   }
 }
 
+/**
+ * Match the rest of a set to one of its own photos: the active photo becomes the reference, so a
+ * shoot edited (or lit) one way can be carried across the others for a consistent set.
+ */
+export async function matchToActivePhoto() {
+  const photo = activePhoto();
+  if (!photo) return;
+  await setReference(photo.file, photo.name, `photo-ref-${photo.id}`);
+  if (get().reference?.id === `photo-ref-${photo.id}`) toast('The other photos now match this one');
+}
+
 function releaseReference() {
   const old = get().reference;
   if (old) URL.revokeObjectURL(old.url);

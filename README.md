@@ -63,6 +63,11 @@ around a reference are ignored when it's analysed, and bars in your own photos a
 
 Match mode: pick a reference and one or more photos (or tap a sample), then adjust:
 
+- **Look picker**: every saved look and sample is previewed *on your photo*, so you can see what each one does
+  before tapping it. **Family** chips (Warm, Cool & moody, Nature, Soft & bright, Black & white) narrow the list;
+  a look's family is worked out from its colours and tones, so saved looks are sorted without any tagging
+- **Match the others to this photo** (with several photos): the active photo becomes the reference, to make a
+  set consistent, for example a shoot where one picture is already edited the way you want
 - **Intensity** (0–100, default 75), plus **Fine-tune**: Color, Tone/Contrast, Saturation, Grain, Vignette, Glow
 - **Adapt to my photo** (on by default), with automatic **exposure match** (or a manual 0–100)
 - **Protect skin tones**: on/off, plus a strength slider

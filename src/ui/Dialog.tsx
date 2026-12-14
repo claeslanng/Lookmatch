@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 interface NameDialogProps {
   open: boolean;
@@ -9,7 +10,10 @@ interface NameDialogProps {
   onClose: () => void;
 }
 
-/** Small centred dialog asking for a name (save / rename). */
+/**
+ * Small centred dialog asking for a name (save / rename). Rendered into <body>: inside a reorderable
+ * row (which is transformed while it moves) `fixed` would be relative to the row, not the screen.
+ */
 export function NameDialog({ open, title, initial, confirmLabel = 'Save', onConfirm, onClose }: NameDialogProps) {
   const [value, setValue] = useState(initial);
   const input = useRef<HTMLInputElement>(null);
@@ -23,7 +27,7 @@ export function NameDialog({ open, title, initial, confirmLabel = 'Save', onConf
   const submit = () => {
     if (value.trim()) onConfirm(value.trim());
   };
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 px-6 backdrop-blur-sm" onClick={onClose}>
       <form
         role="dialog"
@@ -55,6 +59,7 @@ export function NameDialog({ open, title, initial, confirmLabel = 'Save', onConf
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
