@@ -2,7 +2,7 @@ import type { FamilyId } from './engine/families';
 
 const base = import.meta.env.BASE_URL;
 
-/** Bundled sample references (procedurally generated, see scripts/scene.ts), at least one per look family. */
+/** Bundled sample references: real Unsplash photos (see public/samples/CREDITS.md), at least one per look family. */
 export const SAMPLE_REFS: readonly { id: string; name: string; url: string; family: FamilyId }[] = [
   { id: 'sample-warm-film', name: 'Warm film', url: `${base}samples/ref-warm-film.jpg`, family: 'warm' },
   { id: 'sample-cool-cinematic', name: 'Cool cinematic', url: `${base}samples/ref-cool-cinematic.jpg`, family: 'moody' },
