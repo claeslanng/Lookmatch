@@ -1,3 +1,4 @@
+import type { FamilyId } from './engine/families';
 import type { LookAnalysis } from './engine/types';
 
 const base = import.meta.env.BASE_URL;
@@ -8,6 +9,8 @@ export interface Preset {
   id: string;
   name: string;
   category: PresetCategory;
+  /** Look family, for the picker's filter chips (assigned by hand; the automatic classifier misreads several of them). */
+  family: FamilyId;
   /** Photographer of the Unsplash photo the look was taken from. Only the look ships, not the photo. */
   credit: string;
 }
@@ -17,48 +20,48 @@ export interface Preset {
  * analysis (public/presets/<id>.json) and a thumbnail of our own sample photo in that look (<id>.jpg).
  */
 export const PRESETS: Preset[] = [
-  { id: 'studio-cool', name: 'Studio Cool', category: 'portrait', credit: 'Jurica Koletić' },
-  { id: 'soft-mono', name: 'Soft Mono', category: 'portrait', credit: 'Alex Sheldon' },
-  { id: 'glam-studio', name: 'Glam Studio', category: 'portrait', credit: 'Behrouz Sasani' },
-  { id: 'moody-teal', name: 'Moody Teal', category: 'portrait', credit: 'Bruce Dixon' },
-  { id: 'forest-matte', name: 'Forest Matte', category: 'portrait', credit: 'Jakob Owens' },
-  { id: 'warm-fade', name: 'Warm Fade', category: 'portrait', credit: 'Lance Reis' },
-  { id: 'blue-street', name: 'Blue Street', category: 'portrait', credit: 'Toa Heftiba' },
-  { id: 'cocoa-studio', name: 'Cocoa Studio', category: 'portrait', credit: 'Prince Akachi' },
-  { id: 'neon-gel', name: 'Neon Gel', category: 'portrait', credit: 'Kimson Doan' },
-  { id: 'gritty', name: 'Gritty', category: 'portrait', credit: 'Swapnil Dwivedi' },
-  { id: 'mint-matte', name: 'Mint Matte', category: 'portrait', credit: 'Taylor' },
-  { id: 'slate', name: 'Slate', category: 'portrait', credit: 'Mark Farias' },
-  { id: 'blue-hour', name: 'Blue Hour', category: 'portrait', credit: 'See Plus' },
-  { id: 'noir', name: 'Noir', category: 'portrait', credit: 'Alyona Grishina' },
-  { id: 'rust', name: 'Rust', category: 'portrait', credit: 'Gabriel Silverio' },
-  { id: 'clean-studio', name: 'Clean Studio', category: 'portrait', credit: 'Jessica Radanavong' },
-  { id: 'soft-daylight', name: 'Soft Daylight', category: 'portrait', credit: 'Andrey Zvyagintsev' },
-  { id: 'pastel-pink', name: 'Pastel Pink', category: 'portrait', credit: 'Jimmy Fermin' },
-  { id: 'overcast', name: 'Overcast', category: 'portrait', credit: 'Philip Martin' },
-  { id: 'cool-muted', name: 'Cool Muted', category: 'portrait', credit: 'Vitaly Gariev' },
-  { id: 'wet-street', name: 'Wet Street', category: 'city', credit: 'Josh Hild' },
-  { id: 'tokyo-teal', name: 'Tokyo Teal', category: 'city', credit: 'Jianwen Chen' },
-  { id: 'night-teal', name: 'Night Teal', category: 'city', credit: 'Nihon Graphy' },
-  { id: 'neon-pink', name: 'Neon Pink', category: 'city', credit: 'Jezael Melgoza' },
-  { id: 'shinjuku-dusk', name: 'Shinjuku Dusk', category: 'city', credit: 'Kristijan Arsov' },
-  { id: 'faded-maroon', name: 'Faded Maroon', category: 'city', credit: 'Lucian Alexe' },
-  { id: 'hard-contrast', name: 'Hard Contrast', category: 'city', credit: 'Jan Jobczyk' },
-  { id: 'street-mono', name: 'Street Mono', category: 'city', credit: 'Christophe Fleury' },
-  { id: 'magenta-night', name: 'Magenta Night', category: 'city', credit: 'Elric Pxl' },
-  { id: 'alley-glow', name: 'Alley Glow', category: 'city', credit: 'Josh Hild' },
-  { id: 'grain-mono', name: 'Grain Mono', category: 'city', credit: 'Barney Goodman' },
-  { id: 'fog-teal', name: 'Fog Teal', category: 'city', credit: 'Jake Leonard' },
-  { id: 'city-fog', name: 'City Fog', category: 'city', credit: 'Lerone Pieters' },
-  { id: 'muted-warm', name: 'Muted Warm', category: 'city', credit: 'Yulia Matvienko' },
-  { id: 'snow-neon', name: 'Snow Neon', category: 'city', credit: 'Stephan Valentin' },
-  { id: 'green-alley', name: 'Green Alley', category: 'city', credit: 'Thomas Le' },
-  { id: 'chicago-warm', name: 'Chicago Warm', category: 'city', credit: 'Rihards Sergis' },
-  { id: 'rain-glow', name: 'Rain Glow', category: 'city', credit: 'Josh Hild' },
-  { id: 'nordic-neon', name: 'Nordic Neon', category: 'city', credit: 'Rolf Blicher Godfrey' },
-  { id: 'harbour-dusk', name: 'Harbour Dusk', category: 'city', credit: 'Sam Wermut' },
-  { id: 'golden-hour', name: 'Golden Hour', category: 'city', credit: 'Lerone Pieters' },
-  { id: 'red-night', name: 'Red Night', category: 'city', credit: 'Marc-Olivier Jodoin' },
+  { id: 'studio-cool', name: 'Studio Cool', family: 'moody', category: 'portrait', credit: 'Jurica Koletić' },
+  { id: 'soft-mono', name: 'Soft Mono', family: 'mono', category: 'portrait', credit: 'Alex Sheldon' },
+  { id: 'glam-studio', name: 'Glam Studio', family: 'warm', category: 'portrait', credit: 'Behrouz Sasani' },
+  { id: 'moody-teal', name: 'Moody Teal', family: 'moody', category: 'portrait', credit: 'Bruce Dixon' },
+  { id: 'forest-matte', name: 'Forest Matte', family: 'nature', category: 'portrait', credit: 'Jakob Owens' },
+  { id: 'warm-fade', name: 'Warm Fade', family: 'warm', category: 'portrait', credit: 'Lance Reis' },
+  { id: 'blue-street', name: 'Blue Street', family: 'moody', category: 'portrait', credit: 'Toa Heftiba' },
+  { id: 'cocoa-studio', name: 'Cocoa Studio', family: 'warm', category: 'portrait', credit: 'Prince Akachi' },
+  { id: 'neon-gel', name: 'Neon Gel', family: 'moody', category: 'portrait', credit: 'Kimson Doan' },
+  { id: 'gritty', name: 'Gritty', family: 'warm', category: 'portrait', credit: 'Swapnil Dwivedi' },
+  { id: 'mint-matte', name: 'Mint Matte', family: 'nature', category: 'portrait', credit: 'Taylor' },
+  { id: 'slate', name: 'Slate', family: 'moody', category: 'portrait', credit: 'Mark Farias' },
+  { id: 'blue-hour', name: 'Blue Hour', family: 'moody', category: 'portrait', credit: 'See Plus' },
+  { id: 'noir', name: 'Noir', family: 'mono', category: 'portrait', credit: 'Alyona Grishina' },
+  { id: 'rust', name: 'Rust', family: 'warm', category: 'portrait', credit: 'Gabriel Silverio' },
+  { id: 'clean-studio', name: 'Clean Studio', family: 'soft', category: 'portrait', credit: 'Jessica Radanavong' },
+  { id: 'soft-daylight', name: 'Soft Daylight', family: 'soft', category: 'portrait', credit: 'Andrey Zvyagintsev' },
+  { id: 'pastel-pink', name: 'Pastel Pink', family: 'soft', category: 'portrait', credit: 'Jimmy Fermin' },
+  { id: 'overcast', name: 'Overcast', family: 'soft', category: 'portrait', credit: 'Philip Martin' },
+  { id: 'cool-muted', name: 'Cool Muted', family: 'moody', category: 'portrait', credit: 'Vitaly Gariev' },
+  { id: 'wet-street', name: 'Wet Street', family: 'moody', category: 'city', credit: 'Josh Hild' },
+  { id: 'tokyo-teal', name: 'Tokyo Teal', family: 'moody', category: 'city', credit: 'Jianwen Chen' },
+  { id: 'night-teal', name: 'Night Teal', family: 'moody', category: 'city', credit: 'Nihon Graphy' },
+  { id: 'neon-pink', name: 'Neon Pink', family: 'moody', category: 'city', credit: 'Jezael Melgoza' },
+  { id: 'shinjuku-dusk', name: 'Shinjuku Dusk', family: 'warm', category: 'city', credit: 'Kristijan Arsov' },
+  { id: 'faded-maroon', name: 'Faded Maroon', family: 'warm', category: 'city', credit: 'Lucian Alexe' },
+  { id: 'hard-contrast', name: 'Hard Contrast', family: 'moody', category: 'city', credit: 'Jan Jobczyk' },
+  { id: 'street-mono', name: 'Street Mono', family: 'mono', category: 'city', credit: 'Christophe Fleury' },
+  { id: 'magenta-night', name: 'Magenta Night', family: 'moody', category: 'city', credit: 'Elric Pxl' },
+  { id: 'alley-glow', name: 'Alley Glow', family: 'moody', category: 'city', credit: 'Josh Hild' },
+  { id: 'grain-mono', name: 'Grain Mono', family: 'mono', category: 'city', credit: 'Barney Goodman' },
+  { id: 'fog-teal', name: 'Fog Teal', family: 'moody', category: 'city', credit: 'Jake Leonard' },
+  { id: 'city-fog', name: 'City Fog', family: 'soft', category: 'city', credit: 'Lerone Pieters' },
+  { id: 'muted-warm', name: 'Muted Warm', family: 'warm', category: 'city', credit: 'Yulia Matvienko' },
+  { id: 'snow-neon', name: 'Snow Neon', family: 'moody', category: 'city', credit: 'Stephan Valentin' },
+  { id: 'green-alley', name: 'Green Alley', family: 'nature', category: 'city', credit: 'Thomas Le' },
+  { id: 'chicago-warm', name: 'Chicago Warm', family: 'warm', category: 'city', credit: 'Rihards Sergis' },
+  { id: 'rain-glow', name: 'Rain Glow', family: 'moody', category: 'city', credit: 'Josh Hild' },
+  { id: 'nordic-neon', name: 'Nordic Neon', family: 'moody', category: 'city', credit: 'Rolf Blicher Godfrey' },
+  { id: 'harbour-dusk', name: 'Harbour Dusk', family: 'soft', category: 'city', credit: 'Sam Wermut' },
+  { id: 'golden-hour', name: 'Golden Hour', family: 'warm', category: 'city', credit: 'Lerone Pieters' },
+  { id: 'red-night', name: 'Red Night', family: 'warm', category: 'city', credit: 'Marc-Olivier Jodoin' },
 ];
 
 export const presetThumb = (p: Preset) => `${base}presets/${p.id}.jpg`;

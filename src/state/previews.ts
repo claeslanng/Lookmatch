@@ -4,6 +4,7 @@ import { defaultParamsFor } from '../engine/look';
 import type { Look, LookAnalysis, LookParams } from '../engine/types';
 import { decodeImage, pixelsOf } from '../io/decode';
 import { fetchBlob, SAMPLE_REFS } from '../samples';
+import { loadPresetAnalysis, PRESETS } from '../presets';
 import { engine } from '../workers/engineClient';
 import { activePhoto, useStore, type Photo } from './store';
 
@@ -46,6 +47,17 @@ function sampleAnalysis(url: string): Promise<LookAnalysis> {
   return p;
 }
 
+const presetAnalyses = new Map<string, Promise<LookAnalysis>>();
+function presetAnalysis(id: string): Promise<LookAnalysis> {
+  let p = presetAnalyses.get(id);
+  if (!p) {
+    p = loadPresetAnalysis(PRESETS.find((x) => x.id === id)!);
+    p.catch(() => presetAnalyses.delete(id));
+    presetAnalyses.set(id, p);
+  }
+  return p;
+}
+
 type Item = { id: string; version: string; analysis?: () => Promise<LookAnalysis | undefined>; look?: Look; params: () => Promise<LookParams> };
 
 function itemsFor(looks: Look[]): Item[] {
@@ -56,7 +68,13 @@ function itemsFor(looks: Look[]): Item[] {
     analysis: () => sampleAnalysis(s.url),
     params: async () => defaultParamsFor(await sampleAnalysis(s.url)),
   }));
-  return [...saved, ...samples];
+  const presets: Item[] = PRESETS.map((p) => ({
+    id: `preset-${p.id}`,
+    version: 'preset',
+    analysis: () => presetAnalysis(p.id),
+    params: async () => defaultParamsFor(await presetAnalysis(p.id)),
+  }));
+  return [...saved, ...presets, ...samples];
 }
 
 let generation = 0;

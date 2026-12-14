@@ -118,7 +118,12 @@ export function buildRegionLuts(
   const refLit = quantileAt(R.person.stats, 0.9);
   const outLit = evalCurve(curve, quantileAt(S.person.stats, 0.9));
   const ratio = Y(R.background.stats.mean[0]) / Math.max(1e-4, Y(refLit));
-  const targetBg = Math.min(97, Math.max(3, Linv(Y(outLit) * ratio)));
+  // A background is never lifted far past its own brightness: a night street matched to a sunset
+  // portrait (sky much brighter than the face) would otherwise be relit to daylight, a beige haze
+  // around a person who stays dark. Dark scenes keep their darkness; darkening is left free.
+  const sBg = S.background.stats.mean[0];
+  const maxBg = sBg + Math.max(6, sBg * 0.6);
+  const targetBg = Math.min(97, maxBg, Math.max(3, Linv(Y(outLit) * ratio)));
   const dBg = R.background.stats.mean[0] - S.background.stats.mean[0];
   const eB = Math.abs(dBg) < 1 ? 1 : Math.min(1, Math.max(0, (targetBg - S.background.stats.mean[0]) / dBg));
 

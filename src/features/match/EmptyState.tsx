@@ -1,9 +1,9 @@
-import { addPhotoFromUrl, setReferenceFromUrl } from '../../state/actions';
+import { addPhotoFromUrl } from '../../state/actions';
 import { useStore } from '../../state/store';
-import { SAMPLE_PHOTOS, SAMPLE_REFS } from '../../samples';
+import { SAMPLE_PHOTOS } from '../../samples';
 import { IconImage, IconPlus, Spinner } from '../../ui/icons';
 import { choosePhotos, chooseReference } from './pickers';
-import { PresetPicker } from './PresetPicker';
+import { LookPicker } from './LookPicker';
 
 function Step({ n, title, sub, done, busy, thumb, onClick, testId }: {
   n: number; title: string; sub: string; done: boolean; busy: boolean; thumb?: string; onClick: () => void; testId: string;
@@ -61,26 +61,23 @@ export function EmptyState() {
         />
         <p className="hidden pt-1 text-center text-[12px] text-white/40 lg:block">or drop images anywhere</p>
 
-        {!reference && <div className="mt-5"><PresetPicker /></div>}
-        <div className="mt-5">
-          <div className="mb-2 text-[11px] font-semibold tracking-wider text-white/40 uppercase">{reference ? 'Try with samples' : 'Test images'}</div>
+        {!reference && (
+          <section className="mt-5" data-testid="preset-picker">
+            <div className="mb-2 text-[11px] font-semibold tracking-wider text-white/40 uppercase">Looks</div>
+            <LookPicker ids="start" />
+          </section>
+        )}
+        {reference && !photos.length && <div className="mt-5">
+          <div className="mb-2 text-[11px] font-semibold tracking-wider text-white/40 uppercase">Try with samples</div>
           <div className="flex flex-wrap gap-2">
-            {!reference &&
-              SAMPLE_REFS.map((s) => (
-                <button key={s.id} onClick={() => setReferenceFromUrl(s.url, s.name, s.id)} data-testid={`sample-ref-${s.id}`}
-                  className="flex h-11 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] pr-4 pl-1 text-[13px] hover:bg-white/10">
-                  <img src={s.url} alt="" className="size-9 rounded-full object-cover" />{s.name}
-                </button>
-              ))}
-            {reference && !photos.length &&
-              SAMPLE_PHOTOS.map((s) => (
+            {SAMPLE_PHOTOS.map((s) => (
                 <button key={s.url} onClick={() => addPhotoFromUrl(s.url, s.name)} data-testid={`sample-photo-${s.label.toLowerCase()}`}
                   className="flex h-11 items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] pr-4 pl-1 text-[13px] hover:bg-white/10">
                   <img src={s.url} alt="" className="size-9 rounded-full object-cover" />{s.label} photo
                 </button>
               ))}
           </div>
-        </div>
+        </div>}
         <p className="mt-6 text-center text-[11px] text-white/35">Everything happens on this device. Nothing is uploaded.</p>
       </div>
     </div>

@@ -106,7 +106,7 @@ test('sample photos: the unedited portrait and city shot load and get the look',
   }
 });
 
-test('presets: a portrait and a city preset apply their look, with no Unsplash photo shipped', async ({ page }) => {
+test('presets: a portrait and a city preset apply their look from the one look picker, with no Unsplash photo shipped', async ({ page }) => {
   await page.goto('/?e2e');
   const picker = page.getByTestId('preset-picker');
   await expect(picker).toBeVisible();
@@ -125,8 +125,9 @@ test('presets: a portrait and a city preset apply their look, with no Unsplash p
 
   if (isMobile(page)) return;
   const side = page.getByTestId('side-panel');
-  await side.getByTestId('preset-tab-city').click();
-  await side.getByTestId('preset-golden-hour').click();
+  // Presets sit in the same picker as everything else, filtered by family.
+  await side.getByTestId('family-warm').click();
+  await side.getByTestId('strip-preset-golden-hour').click();
   await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-golden-hour' && !window.__store.getState().lutBusy);
 });
 
