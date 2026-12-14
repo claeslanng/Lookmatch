@@ -4,9 +4,11 @@ import type { LookAnalysis } from './types';
  * Look families: broad mood and colour groups for browsing looks ("warm and dark", "nature greens"…).
  * A look's family is worked out from its analysis, so saved looks are grouped without any tagging.
  */
-export type FamilyId = 'warm' | 'moody' | 'night' | 'nature' | 'soft' | 'mono';
+export type FamilyId = 'classic' | 'warm' | 'moody' | 'night' | 'nature' | 'soft' | 'mono';
 
 export const FAMILIES: { id: FamilyId; label: string }[] = [
+  // Well-known grading styles (orange & teal, bleach bypass…). Only built-in looks: never worked out from an analysis.
+  { id: 'classic', label: 'Classics' },
   { id: 'warm', label: 'Warm' },
   { id: 'moody', label: 'Cool & moody' },
   { id: 'night', label: 'Night & neon' },

@@ -13,12 +13,13 @@ import { get, setParams, useStore } from './store';
  * the film-style test images. The picker, the camera and the Looks tab all show this same list, so a
  * look is never in one place and missing from another.
  */
-export type Section = 'saved' | 'portrait' | 'city' | 'film';
+export type Section = 'saved' | 'portrait' | 'city' | 'classic' | 'film';
 
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'saved', label: 'Your looks' },
   { id: 'portrait', label: 'Portrait' },
   { id: 'city', label: 'City' },
+  { id: 'classic', label: 'Classics' },
   { id: 'film', label: 'Film & mood' },
 ];
 
@@ -58,7 +59,7 @@ const familyRank = (f: FamilyId | null) => (f ? FAMILIES.findIndex((x) => x.id =
 export const BUILT_IN: CatalogItem[] = [
   ...PRESETS.map((p): CatalogItem => ({
     key: `preset-${p.id}`, name: p.name, section: p.category, family: p.family, thumb: presetThumb(p), preset: p,
-    title: `${p.name} · look from a photo by ${p.credit} on Unsplash`,
+    title: p.credit ? `${p.name} · look from a photo by ${p.credit} on Unsplash` : `${p.name} · a classic grading style`,
   })),
   ...SAMPLE_REFS.map((s): CatalogItem => ({ key: s.id, name: s.name, section: 'film', family: s.family, thumb: s.url, sample: s, title: s.name })),
 ]

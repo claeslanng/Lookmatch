@@ -3,7 +3,7 @@ import type { LookAnalysis } from './engine/types';
 
 const base = import.meta.env.BASE_URL;
 
-export type PresetCategory = 'portrait' | 'city';
+export type PresetCategory = 'portrait' | 'city' | 'classic';
 
 export interface Preset {
   id: string;
@@ -11,12 +11,12 @@ export interface Preset {
   category: PresetCategory;
   /** Look family, for the picker's filter chips (assigned by hand; the automatic classifier misreads several of them). */
   family: FamilyId;
-  /** Photographer of the Unsplash photo the look was taken from. Only the look ships, not the photo. */
-  credit: string;
+  /** Photographer of the Unsplash photo the look was taken from. Only the look ships, not the photo. Classics have none: they're our own grades. */
+  credit?: string;
 }
 
 /**
- * Built-in looks, extracted from Unsplash photos (Unsplash License). Each preset ships only the colour
+ * Built-in looks, extracted from Unsplash photos (Unsplash License), plus the Classics, our own grades. Each preset ships only the colour
  * analysis (public/presets/<id>.json) and a thumbnail of our own sample photo in that look (<id>.jpg).
  */
 export const PRESETS: Preset[] = [
@@ -62,6 +62,14 @@ export const PRESETS: Preset[] = [
   { id: 'harbour-dusk', name: 'Harbour Dusk', family: 'soft', category: 'city', credit: 'Sam Wermut' },
   { id: 'golden-hour', name: 'Golden Hour', family: 'warm', category: 'city', credit: 'Lerone Pieters' },
   { id: 'red-night', name: 'Red Night', family: 'night', category: 'city', credit: 'Marc-Olivier Jodoin' },
+  // Classics: well-known grading styles, graded by hand on our own sample photos (scripts/make-classics.ts).
+  { id: 'orange-teal', name: 'Orange & Teal', family: 'classic', category: 'classic' },
+  { id: 'muted-cinematic', name: 'Muted Cinematic', family: 'classic', category: 'classic' },
+  { id: 'bleach-bypass', name: 'Bleach Bypass', family: 'classic', category: 'classic' },
+  { id: 'golden-film', name: 'Golden Film', family: 'classic', category: 'classic' },
+  { id: 'emerald-film', name: 'Emerald Film', family: 'classic', category: 'classic' },
+  { id: 'matte-film', name: 'Matte Film', family: 'classic', category: 'classic' },
+  { id: 'cross-process', name: 'Cross Process', family: 'classic', category: 'classic' },
 ];
 
 export const presetThumb = (p: Preset) => `${base}presets/${p.id}.jpg`;

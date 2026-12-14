@@ -178,5 +178,5 @@ export interface Look {
   lut: LutData;
   defaults: LookParams;
   /** The family of the built-in look it was saved from (else worked out from the analysis). */
-  family?: 'warm' | 'moody' | 'night' | 'nature' | 'soft' | 'mono';
+  family?: 'classic' | 'warm' | 'moody' | 'night' | 'nature' | 'soft' | 'mono';
 }
