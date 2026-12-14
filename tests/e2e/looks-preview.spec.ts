@@ -84,3 +84,31 @@ test('the category of the look on screen is highlighted', async ({ page }) => {
   await expect(page.getByTestId('family-warm')).toHaveAttribute('data-current', 'false');
   await expect(page.getByTestId('family-mono')).toBeInViewport();
 });
+
+test('the chosen look is centred in the strip', async ({ page }) => {
+  await loadSample(page, 'sample-warm-film', 'day');
+  const strip = page.getByTestId('look-strip');
+  const tiles = strip.locator('[data-preview]');
+  const n = await tiles.count();
+  const mid = tiles.nth(Math.floor(n / 2));
+  await mid.click();
+  const offset = async () => page.waitForFunction(() => {
+    const row = document.querySelector('[data-testid=look-strip]')!;
+    const el = row.querySelector('[data-preview][aria-pressed=true]');
+    if (!el) return null;
+    const r = row.getBoundingClientRect(), e = el.getBoundingClientRect();
+    const d = Math.abs(e.left + e.width / 2 - (r.left + r.width / 2));
+    return d < 4 ? d : null;
+  }, null, { timeout: 5000 });
+  await offset();
+  // The first look can't be centred: the strip just stays at its start.
+  await tiles.first().click();
+  await page.waitForFunction(() => document.querySelector('[data-testid=look-strip]')!.scrollLeft === 0);
+
+  // The look browser opens with the chosen look in view.
+  if (isMobile(page)) {
+    await tiles.last().click();
+    await page.getByTestId('open-reference').click();
+    await expect(page.getByTestId('look-browser').locator('[data-preview][aria-pressed=true]').last()).toBeInViewport();
+  }
+});

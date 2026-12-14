@@ -25,6 +25,15 @@ function testIdFor(item: CatalogItem, ids: 'strip' | 'start' | 'browse') {
  * The favourite star on a tile. In the browser and the Looks tab it's always there; in the editor's
  * strip it shows on starred looks and on the look on screen, so the strip stays clean.
  */
+/** Scroll a horizontal row so `el` sits in the middle. The browser clamps at the ends, so the
+ *  first and last few items simply stay at the edge. */
+function centerInRow(row: HTMLElement | null, el: HTMLElement | null | undefined, smooth = true) {
+  if (!row || !el) return;
+  const r = row.getBoundingClientRect(), e = el.getBoundingClientRect();
+  const left = row.scrollLeft + (e.left - r.left) - (r.width - e.width) / 2;
+  row.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+}
+
 export function FavouriteStar({ item, always, size = 'md' }: { item: CatalogItem; always: boolean; size?: 'md' | 'grid' }) {
   const fav = useIsFavourite(item.key);
   const selected = useStore((s) => isCurrent(item, s.reference));
@@ -101,7 +110,7 @@ function Chips({ filter, setFilter, items, testPrefix }: { filter: Filter; setFi
   });
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    row.current?.querySelector<HTMLElement>('[data-current=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+    centerInRow(row.current, row.current?.querySelector<HTMLElement>('[data-current=true]'));
   }, [current]);
   const chip = (on: boolean, here = false) =>
     `h-8 shrink-0 rounded-full border px-3 text-[12px] transition-colors duration-150 ${on ? 'border-white bg-white font-semibold text-black' : here ? 'border-accent font-semibold text-accent' : 'border-white/15 text-white/75 hover:bg-white/10'}`;
@@ -138,10 +147,19 @@ export function LookPicker({ ids = 'strip', chips = true }: { compact?: boolean;
   const favs = useFavourites((s) => s.keys);
   const group = (i: CatalogItem) => (favs.includes(i.key) ? 'fav' : groupOf(i));
   const prefix = ids === 'start' ? 'start-' : '';
+  // Keep the chosen look in the middle of the strip (the ends stay put at the edges).
+  const strip = useRef<HTMLDivElement>(null);
+  const currentKey = useStore((s) => items.find((i) => isCurrent(i, s.reference))?.key ?? null);
+  const first = useRef(true);
+  useEffect(() => {
+    const row = strip.current;
+    centerInRow(row, row?.querySelector<HTMLElement>('[data-preview][aria-pressed=true]'), !first.current);
+    first.current = false;
+  }, [currentKey, filter, shown.length]);
   return (
     <div className="space-y-2">
       {chips && <Chips filter={filter} setFilter={setFilter} items={items} testPrefix={prefix} />}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0" data-testid={ids === 'start' ? 'start-look-strip' : 'look-strip'}>
+      <div ref={strip} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0" data-testid={ids === 'start' ? 'start-look-strip' : 'look-strip'}>
         {shown.map((item, i) => (
           <div key={item.key} className="contents">
             {i > 0 && group(shown[i - 1]) !== group(item) && <div className="mx-0.5 h-[76px] w-px shrink-0 bg-white/10" />}
@@ -162,8 +180,17 @@ export function LookBrowser({ onPicked }: { onPicked?: () => void }) {
   const shown = useFilter(items, filter, query);
   const favs = useFavourites((s) => s.keys);
   const starred = filter === 'fav' ? [] : shown.filter((i) => favs.includes(i.key));
+  // On open, bring the chosen look to the middle of the list (its own section, not Favourites).
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const sel = [...(box.current?.querySelectorAll<HTMLElement>('[data-preview][aria-pressed=true]') ?? [])];
+      (sel.find((el) => !el.dataset.testid?.startsWith('browse-fav-')) ?? sel[0])?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }, 60);
+    return () => clearTimeout(t);
+  }, []);
   return (
-    <div className="space-y-3" data-testid="look-browser">
+    <div ref={box} className="space-y-3" data-testid="look-browser">
       <label className="flex h-10 items-center gap-2 rounded-xl bg-white/[0.08] px-3 text-white/60">
         <IconSearch width={18} height={18} />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search looks" aria-label="Search looks" data-testid="look-search"
