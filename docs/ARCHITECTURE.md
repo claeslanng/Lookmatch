@@ -244,7 +244,7 @@ lookmatch/
 
 ## 8. Sample references
 
-*Updated:* the build environment blocks image hosts, so the samples are **rendered procedurally** by `scripts/scene.ts` (a landscape with sky, sun, mountains, lake, grass, flowers, a red house and a person for skin tones) and graded by script into **warm film** (lifted blacks, warm cast, grain), **cool cinematic** (S-curve, teal shadows / warm highlights, muted greens), **faded pastel** (raised blacks, low saturation, pink/mint tint, soft) and **high-contrast B&W** (grain). Run `npm run samples` to regenerate them. The two "my photo" samples are real, unedited photos from Unsplash (free licence, credited in `public/samples/CREDITS.md`): a daylight portrait (face and skin, blue sky, grass, a white building, a colourful jacket) and a night portrait (street-lit skin, deep shadows, coloured city lights).
+*Updated:* the eight sample references ("Test images") are **real Unsplash photos** whose own colour already shows each look: warm film, cool cinematic, faded pastel, high-contrast B&W, ember, evergreen, teal night and bright & airy (credited in `public/samples/CREDITS.md`). `scripts/scene.ts` still renders a synthetic landscape and its graded versions; the e2e tests use that neutral scene as a fixture (`npm run samples`). The two "my photo" samples are real, unedited photos from Unsplash (free licence, credited in `public/samples/CREDITS.md`): a daylight portrait (face and skin, blue sky, grass, a white building, a colourful jacket) and a night portrait (street-lit skin, deep shadows, coloured city lights).
 
 The tests use the same generator at 384×256, so they're deterministic and the ground-truth grades are known. Real photos can replace the bundled samples at any time (drop JPEGs in `public/samples`), and the vibe-tag thresholds should be re-checked on real photos.
 
@@ -271,7 +271,7 @@ I'll keep the project in a local git repo with one commit per stage. There's no 
 3. **Raw WebGL2 instead of regl** (3D textures).
 4. **Capture**: a live shot at the track's maximum, plus a "Hi-res shot" through the native iPhone camera; `ImageCapture` full-res on Android and desktop Chrome (§7).
 6. **A/B toggle** in both modes (§5), and a **skin-protection toggle plus strength** slider (§4).
-5. Sample images: **procedurally generated** for now (§8), because this build environment can't reach image hosts.
+5. Sample images: real Unsplash photos (§8); only the e2e fixtures are generated.
 
 ## 11. Framing (added after testing real photos)
 
