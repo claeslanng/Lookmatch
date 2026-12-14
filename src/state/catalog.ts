@@ -5,7 +5,6 @@ import { PRESETS, presetThumb, type Preset } from '../presets';
 import { SAMPLE_REFS } from '../samples';
 import { applyLook, applyPreset, setReferenceFromUrl } from './actions';
 import { useFavourites } from './favourites';
-import { usePreviews } from './previews';
 import { get, setParams, useStore } from './store';
 
 /**
@@ -93,10 +92,8 @@ export function isCurrent(item: CatalogItem, ref: { id: string; lookId?: string 
 
 const LAST = 'lookmatch.last-look';
 const DEFAULT_LOOK = 'preset-warm-fade';
-/** Strength a look starts at, and the gentler start for looks that would wash a photo out. */
+/** Strength every built-in look starts at. */
 const START_STRENGTH = 75;
-const GENTLE_STRENGTH = 55;
-let dimmed = false;
 
 /** Put a look on screen. Remembers it, so the next photo starts with the look you used last. */
 export async function applyItem(item: CatalogItem) {
@@ -110,27 +107,8 @@ export async function applyItem(item: CatalogItem) {
   } catch {
     /* private mode */
   }
-  guardStrength(item.key);
-}
-
-/**
- * Strength guard: a look whose preview on your photo washes it out starts at a gentler strength.
- * Saved looks keep the strength they were saved with.
- */
-function guardStrength(key: string) {
-  if (get().reference?.lookId) {
-    dimmed = false;
-    return;
-  }
-  const note = usePreviews.getState().notes[key];
-  const intensity = get().params.intensity;
-  if (note === 'strong' && intensity > GENTLE_STRENGTH) {
-    setParams({ intensity: GENTLE_STRENGTH });
-    dimmed = true;
-  } else if (note !== 'strong' && dimmed && intensity === GENTLE_STRENGTH) {
-    setParams({ intensity: START_STRENGTH });
-    dimmed = false;
-  }
+  // Every built-in look and sample starts at the default strength; saved looks keep their own.
+  if (!get().reference?.lookId) setParams({ intensity: START_STRENGTH });
 }
 
 /** The look a new photo starts with: the one you used last, else a gentle built-in one. */

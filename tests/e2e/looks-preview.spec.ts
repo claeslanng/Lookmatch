@@ -112,3 +112,11 @@ test('the chosen look is centred in the strip', async ({ page }) => {
     await expect(page.getByTestId('look-browser').locator('[data-preview][aria-pressed=true]').last()).toBeInViewport();
   }
 });
+
+test('every built-in look starts at 75% strength', async ({ page }) => {
+  await loadSample(page, 'sample-warm-film', 'day');
+  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 30 } }));
+  await page.getByTestId('look-strip').getByTestId('strip-preset-noir').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-noir');
+  expect(await page.evaluate(() => window.__store.getState().params.intensity)).toBe(75);
+});
