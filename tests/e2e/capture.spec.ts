@@ -109,7 +109,7 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
     return { names: s.files.map((f) => f.name), graded: await sat(s.files[0].blob), orig: await sat(s.files[1].blob), source: s.source };
   });
   expect(shot.names).toHaveLength(2);
-  expect(shot.names[0]).toMatch(/^lookmatch-\d{8}-\d{6}-high-contrast-b-w\.jpg$/);
+  expect(shot.names[0]).toMatch(/^lookmatch-\d{8}-\d{6}-bold-b-w\.jpg$/);
   expect(shot.names[1]).toMatch(/-original\.jpg$/);
   expect(shot.graded.sat).toBeLessThan(6);
   expect(shot.orig.sat).toBeGreaterThan(20);

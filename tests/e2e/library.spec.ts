@@ -206,3 +206,40 @@ function storedOrder(page: Page) {
       }),
   );
 }
+
+test('star favourite looks: they come first, and stay starred after a reload', async ({ page }) => {
+  await loadSample(page);
+  const strip = page.getByTestId('look-strip');
+  // The look on screen shows its star in the strip; starring it moves it to the front.
+  await strip.getByTestId('strip-preset-noir').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-noir');
+  await strip.getByTestId('fav-preset-noir').click();
+  await expect(strip.getByTestId('fav-preset-noir')).toHaveAttribute('aria-pressed', 'true');
+  await expect(strip.locator('button[data-testid^=strip-]').first()).toHaveAttribute('data-testid', 'strip-preset-noir');
+  // The Favourites chip narrows the strip to starred looks.
+  await page.getByTestId('family-fav').click();
+  await expect(strip.locator('button[data-testid^=strip-]')).toHaveCount(1);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lookmatch.favourites') ?? '[]'))).toEqual(['preset-noir']);
+  await openLibrary(page);
+  await page.getByTestId('looks-built-in').click();
+  await expect(page.getByTestId('library-favourites').getByTestId('library-fav-preset-noir')).toBeVisible();
+  // Unstar it again.
+  await page.getByTestId('library-favourites').getByTestId('fav-preset-noir').click();
+  await expect(page.getByTestId('library-favourites')).toHaveCount(0);
+});
+
+test('copy a look from an image in Looks saves it to Mine, and Edit can delete it', async ({ page }) => {
+  await page.goto('/?e2e');
+  await openLibrary(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('library-copy').click();
+  await (await chooser).setFiles('public/samples/ref-evergreen.jpg');
+  await expect(page.getByTestId('look-name')).toHaveText(['ref-evergreen']);
+  await expect(page.getByTestId('looks-mine')).toHaveText('Mine · 1');
+  await page.getByTestId('reorder').click(); // "Edit"
+  await page.getByTestId('look-row-delete').click();
+  await expect(page.getByTestId('look-row')).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toContainText('Deleted');
+  await expect.poll(() => storedOrder(page)).toEqual([]);
+});

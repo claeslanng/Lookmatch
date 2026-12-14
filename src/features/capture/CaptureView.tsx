@@ -460,11 +460,11 @@ function LookCarousel() {
       {items.map((it) => {
         const on = isCurrent(it, ref);
         return (
-          <button key={it.key} onClick={() => void applyItem(it)} className="flex w-14 shrink-0 snap-center flex-col items-center gap-1" data-testid={testId(it)} aria-pressed={on} title={it.title}>
+          <button key={it.key} onClick={() => void applyItem(it)} className="flex w-16 shrink-0 snap-center flex-col items-center gap-1" data-testid={testId(it)} aria-pressed={on} title={it.title}>
             <span className={`relative size-14 overflow-hidden rounded-full border-2 transition-[border-color,transform] duration-200 active:scale-95 ${on ? 'border-accent' : 'border-transparent'}`}>
               {it.look ? <LookThumb look={it.look} className="size-full" /> : <img src={it.thumb} alt="" loading="lazy" className="size-full object-cover" />}
             </span>
-            <span className={`w-full truncate text-center text-[11px] ${on ? 'font-semibold text-white' : 'text-white/70'}`}>{it.name}</span>
+            <span className={`h-[26px] w-full text-center text-[11px] leading-[13px] break-words ${on ? 'font-semibold text-white' : 'text-white/70'}`}>{it.name}</span>
           </button>
         );
       })}

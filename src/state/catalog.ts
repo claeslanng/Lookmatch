@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
-import { lookFamily, type FamilyId } from '../engine/families';
+import { FAMILIES, familyLabel, lookFamily, type FamilyId } from '../engine/families';
 import type { Look } from '../engine/types';
 import { PRESETS, presetThumb, type Preset } from '../presets';
 import { SAMPLE_REFS } from '../samples';
 import { applyLook, applyPreset, setReferenceFromUrl } from './actions';
+import { useFavourites } from './favourites';
 import { usePreviews } from './previews';
 import { get, setParams, useStore } from './store';
 
@@ -38,25 +39,49 @@ export interface CatalogItem {
 
 /** A saved look's family (imported .cube files have no analysis, so none). */
 export function familyOfLook(look: Look): FamilyId | null {
-  return look.analysis ? lookFamily(look.analysis) : null;
+  // Looks saved before the family was stored: a built-in look's name still finds its family.
+  const named = BUILT_IN.find((i) => i.name.toLowerCase() === look.name.trim().toLowerCase())?.family;
+  return look.family ?? named ?? (look.analysis ? lookFamily(look.analysis) : null);
 }
 
+/**
+ * Groups for listing looks: your saved looks, then one per family (Warm, Cool & moody, Nature, Soft &
+ * bright, Black & white), so similar looks sit together everywhere.
+ */
+export type Group = 'saved' | FamilyId;
+export const GROUPS: { id: Group; label: string }[] = [{ id: 'saved', label: 'Your looks' }, ...FAMILIES];
+export const groupOf = (i: CatalogItem): Group => (i.section === 'saved' ? 'saved' : (i.family ?? 'soft'));
+export const groupLabel = (g: Group) => (g === 'saved' ? 'Your looks' : familyLabel(g));
+const familyRank = (f: FamilyId | null) => (f ? FAMILIES.findIndex((x) => x.id === f) : FAMILIES.length);
+
+/** Every built-in look, sorted by family (presets before the film samples within one). */
 export const BUILT_IN: CatalogItem[] = [
   ...PRESETS.map((p): CatalogItem => ({
     key: `preset-${p.id}`, name: p.name, section: p.category, family: p.family, thumb: presetThumb(p), preset: p,
     title: `${p.name} · look from a photo by ${p.credit} on Unsplash`,
   })),
   ...SAMPLE_REFS.map((s): CatalogItem => ({ key: s.id, name: s.name, section: 'film', family: s.family, thumb: s.url, sample: s, title: s.name })),
-];
+]
+  .map((item, order) => ({ item, order }))
+  .sort((a, b) => familyRank(a.item.family) - familyRank(b.item.family) || a.order - b.order)
+  .map((x) => x.item);
+
+/** The family of a built-in look by its key (`preset-<id>` or a sample id), for saving it. */
+export const builtInFamily = (key: string) => BUILT_IN.find((i) => i.key === key)?.family ?? undefined;
 
 export function savedItems(looks: Look[]): CatalogItem[] {
   return looks.map((l) => ({ key: l.id, name: l.name, section: 'saved', family: familyOfLook(l), look: l, title: l.name }));
 }
 
-/** Saved looks first, then the built-in ones. */
+/** Your favourites first (most recently starred first), then saved looks, then the built-in ones. */
 export function useCatalog(): CatalogItem[] {
   const looks = useStore((s) => s.looks);
-  return useMemo(() => [...savedItems(looks), ...BUILT_IN], [looks]);
+  const favs = useFavourites((s) => s.keys);
+  return useMemo(() => {
+    const all = [...savedItems(looks), ...BUILT_IN];
+    const starred = favs.map((k) => all.find((i) => i.key === k)).filter((i): i is CatalogItem => !!i);
+    return [...starred, ...all.filter((i) => !favs.includes(i.key))];
+  }, [looks, favs]);
 }
 
 /** Is this item the look on screen? */

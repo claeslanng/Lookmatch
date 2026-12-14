@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { isDirty, saveCurrentLook } from '../../state/library';
 import { useStore } from '../../state/store';
 import { NameDialog } from '../../ui/Dialog';
-import { IconStar } from '../../ui/icons';
+import { IconBookmark } from '../../ui/icons';
 
 /**
  * Save the current look to your looks, or update it when its settings changed. `variant="star"` is the
- * phone editor's round button: an outline star to save, a filled one once saved, with a dot when the
- * settings changed since.
+ * phone editor's round button: an outline bookmark to save, a filled one once saved, with a dot when
+ * the settings changed since. (Stars are for favourites, on the look tiles.)
  */
 export function SaveLookButton({ className = '', variant = 'pill' }: { className?: string; variant?: 'pill' | 'star' }) {
   const ref = useStore((s) => s.reference);
@@ -30,7 +30,7 @@ export function SaveLookButton({ className = '', variant = 'pill' }: { className
       {variant === 'star' ? (
         <button onClick={onClick} disabled={busy || (saved && !dirty)} data-testid="save-look" aria-label={label} title={label}
           className={`relative grid size-11 shrink-0 place-items-center rounded-full border transition-colors duration-200 active:scale-95 ${saved ? 'border-accent/60 text-accent' : 'border-white/15 bg-white/[0.04] text-white'} ${className}`}>
-          <IconStar filled={saved} width={20} height={20} />
+          <IconBookmark filled={saved} width={20} height={20} />
           {dirty && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-accent" />}
           <span className="sr-only">{label}</span>
         </button>

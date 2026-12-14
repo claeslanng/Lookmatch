@@ -6,15 +6,20 @@ import { decodeImage, pixelsOf } from '../io/decode';
 import { fetchBlob, SAMPLE_REFS } from '../samples';
 import { loadPresetAnalysis, PRESETS } from '../presets';
 import { engine } from '../workers/engineClient';
+import { useFavourites } from './favourites';
 import { activePhoto, useStore, type Photo } from './store';
 
 /**
  * Live look previews: every look in the picker shown on *your* photo, so you can see what each one
  * does before tapping it. Small tiles, colour grade only (grain, vignette and glow are left out),
- * built in the worker for the active photo, one look at a time.
+ * built in the worker for the active photo, a few looks per round trip: the look on screen and your
+ * favourites first, the film samples (which need decoding) last. The tiles of the last few photos
+ * are kept, so going back to a photo shows its previews at once.
  */
 
-const TILE_EDGE = 160;
+const TILE_EDGE = 128;
+const BATCH = 6;
+const KEEP_PHOTOS = 4;
 
 interface PreviewState {
   /** Which photo (and whether its statistics were ready) the tiles were made for. */
@@ -77,7 +82,25 @@ function itemsFor(looks: Look[]): Item[] {
     analysis: () => presetAnalysis(p.id),
     params: async () => defaultParamsFor(await presetAnalysis(p.id)),
   }));
-  return [...saved, ...presets, ...samples];
+  // The look on screen and your favourites first; then saved looks and presets; the samples last.
+  const ref = useStore.getState().reference;
+  const current = ref ? (ref.lookId ?? ref.id) : null;
+  const favs = useFavourites.getState().keys;
+  const rank = (i: Item) => (i.id === current ? 0 : favs.includes(i.id) ? 1 : 2);
+  return [...saved, ...presets, ...samples].map((item, order) => ({ item, order })).sort((a, b) => rank(a.item) - rank(b.item) || a.order - b.order).map((x) => x.item);
+}
+
+/** Fetch every preset's analysis at once (small JSON files), instead of one by one between tiles. */
+function prefetchPresets() {
+  for (const p of PRESETS) void presetAnalysis(p.id).catch(() => {});
+}
+
+/** Tiles of recent photos, so switching back is instant. */
+const recent = new Map<string, Pick<PreviewState, 'urls' | 'versions' | 'notes'>>();
+function remember(key: string, s: Pick<PreviewState, 'urls' | 'versions' | 'notes'>) {
+  recent.delete(key);
+  recent.set(key, s);
+  while (recent.size > KEEP_PHOTOS) recent.delete(recent.keys().next().value!);
 }
 
 let generation = 0;
@@ -130,36 +153,55 @@ function toDataUrl(data: Uint8ClampedArray, width: number, height: number): stri
 async function build(photo: Photo, looks: Look[], key: string) {
   const gen = ++generation;
   const stale = () => gen !== generation;
+  prefetchPresets();
   const px = pixelsOf(photo.preview, TILE_EDGE);
   const source = photo.source ? { stats: photo.source.stats, sample: photo.source.sample } : null;
   const prev = usePreviews.getState();
-  const same = prev.key === key;
-  usePreviews.setState({ key, urls: same ? prev.urls : {}, versions: same ? prev.versions : {}, notes: same ? prev.notes : {} });
+  const kept = prev.key === key ? prev : recent.get(key);
+  usePreviews.setState({ key, urls: kept?.urls ?? {}, versions: kept?.versions ?? {}, notes: kept?.notes ?? {} });
   const before = tileStats(px.data);
-  for (const item of itemsFor(looks)) {
+  const todo = itemsFor(looks).filter((item) => !(kept?.urls[item.id] && kept.versions[item.id] === item.version));
+  for (let i = 0; i < todo.length; i += BATCH) {
     if (stale()) return;
-    if (same && prev.urls[item.id] && prev.versions[item.id] === item.version) continue;
     await whenIdle();
     if (stale()) return;
+    const batch = todo.slice(i, i + BATCH);
     try {
-      const analysis = item.look ? item.look.analysis : await item.analysis?.();
-      const params = await item.params();
-      const look = analysis ? { analysis } : { lut: item.look?.lut };
+      const jobs = await Promise.all(
+        batch.map(async (item) => {
+          try {
+            const analysis = item.look ? item.look.analysis : await item.analysis?.();
+            const params = await item.params();
+            return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut }), params: { ...params, intensity: params.intensity || 75 } } };
+          } catch (e) {
+            console.warn('Look preview:', item.id, e);
+            return null;
+          }
+        }),
+      );
+      const ready = jobs.filter((j): j is NonNullable<typeof j> => !!j);
+      if (stale() || !ready.length) continue;
       // Copy: the worker takes ownership of what it's sent.
       const img = { data: new Uint8ClampedArray(px.data), width: px.width, height: px.height };
-      const out = await engine().previewTile(look, source, { ...params, intensity: params.intensity || 75 }, img);
+      const outs = await engine().previewTiles(ready.map((r) => r.job), source, img);
       if (stale()) return;
-      const url = toDataUrl(out, px.width, px.height);
-      const note = judge(before, tileStats(out), px.data, out);
       usePreviews.setState((s) => {
         if (s.key !== key) return s;
-        const notes = { ...s.notes };
-        if (note) notes[item.id] = note;
-        else delete notes[item.id];
-        return { urls: { ...s.urls, [item.id]: url }, versions: { ...s.versions, [item.id]: item.version }, notes };
+        const urls = { ...s.urls }, versions = { ...s.versions }, notes = { ...s.notes };
+        ready.forEach(({ item }, k) => {
+          const out = outs[k];
+          if (!out) return;
+          urls[item.id] = toDataUrl(out, px.width, px.height);
+          versions[item.id] = item.version;
+          const note = judge(before, tileStats(out), px.data, out);
+          if (note) notes[item.id] = note;
+          else delete notes[item.id];
+        });
+        remember(key, { urls, versions, notes });
+        return { urls, versions, notes };
       });
     } catch (e) {
-      console.warn('Look preview:', item.id, e);
+      console.warn('Look previews:', e);
     }
   }
 }

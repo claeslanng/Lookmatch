@@ -1,3 +1,4 @@
+import { labToSrgbGamut, srgbToLab } from './color';
 import { buildLut } from './lut';
 import { buildOptionsFrom } from './look';
 import { computeStats, quantileAt } from './stats';
@@ -16,6 +17,10 @@ import type { LabStats, LookAnalysis, LookParams, LutData, RegionMask, RegionMod
 /** Below this share of the image a region is too small to measure reliably. */
 const MIN_COVERAGE = 0.03;
 const MIN_PIXELS = 300;
+/** How much darker / lighter (L*) the background may get than the person does. */
+const MAX_DARKER = 22;
+const MAX_LIGHTER = 6;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Per-pixel person and skin weights (0..1) for the analysis grid, cropped like the image. */
 export function maskFor(mask: RegionMask, w: number, h: number, crop: { x: number; y: number; width: number; height: number }) {
@@ -123,10 +128,40 @@ export function buildRegionLuts(
   // around a person who stays dark. Dark scenes keep their darkness; darkening is left free.
   const sBg = S.background.stats.mean[0];
   const maxBg = sBg + Math.max(6, sBg * 0.6);
-  const targetBg = Math.min(97, maxBg, Math.max(3, Linv(Y(outLit) * ratio)));
+  // And the background never parts far from the person: relit by more than a few steps of
+  // lightness either way, the person reads as cut out and pasted onto it (a sky crushed to night
+  // around a sunlit face, or a backdrop washed to white around a darkened one).
+  const sP = S.person.stats.mean[0];
+  const dP = evalCurve(curve, sP) - sP;
+  const targetBg = clamp(
+    Math.min(97, maxBg, Math.max(3, Linv(Y(outLit) * ratio))),
+    sBg + dP - MAX_DARKER, sBg + dP + MAX_LIGHTER,
+  );
   const dBg = R.background.stats.mean[0] - S.background.stats.mean[0];
   const eB = Math.abs(dBg) < 1 ? 1 : Math.min(1, Math.max(0, (targetBg - S.background.stats.mean[0]) / dBg));
 
   const background = buildLut(S.background, R.background, { ...base, exposureMatch: eB, skin: 0 }).lut;
+  keepNearPerson(background, (l) => evalCurve(curve, l));
   return { person: whole.lut, background, skin: null, exposure: { person: whole.info.exposure, background: eB } };
+}
+
+/**
+ * The background's tones never part far from what the same tone becomes on the person: a backdrop's
+ * own curve (its black and white points, its contrast) can crush a sky to near-black around a sunlit
+ * face, or wash a wall to white around a darkened one. Each LUT entry's lightness is held within
+ * MAX_DARKER below / MAX_LIGHTER above the person's curve at that input; its colour is kept.
+ */
+function keepNearPerson(lut: LutData, person: (l: number) => number) {
+  const { size, data } = lut;
+  const lab: [number, number, number] = [0, 0, 0], inLab: [number, number, number] = [0, 0, 0], rgb: [number, number, number] = [0, 0, 0];
+  const d = size - 1;
+  for (let b = 0, i = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++, i += 3) {
+    srgbToLab(r / d, g / d, b / d, inLab);
+    const ref = person(inLab[0]);
+    srgbToLab(data[i], data[i + 1], data[i + 2], lab);
+    const L = clamp(lab[0], ref - MAX_DARKER, ref + MAX_LIGHTER);
+    if (Math.abs(L - lab[0]) < 0.05) continue;
+    labToSrgbGamut(L, lab[1], lab[2], rgb);
+    data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2];
+  }
 }

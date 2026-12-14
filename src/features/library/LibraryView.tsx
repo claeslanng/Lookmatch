@@ -1,18 +1,38 @@
 import { InstallBanner } from '../install/Install';
 import { useState } from 'react';
 import type { Look } from '../../engine/types';
-import { deleteLook, exportCube, importCubes, openLook, renameLook, reorderLooks } from '../../state/library';
-import { set, useStore } from '../../state/store';
+import { deleteLook, exportCube, importCubes, openLook, renameLook, reorderLooks, saveCurrentLook } from '../../state/library';
+import { get, set, useStore } from '../../state/store';
 import { familyLabel } from '../../engine/families';
 import { familyOfLook } from '../match/LookPicker';
-import { BUILT_IN, SECTIONS } from '../../state/catalog';
+import { BUILT_IN, groupOf, GROUPS, useCatalog } from '../../state/catalog';
+import { useFavourites } from '../../state/favourites';
 import { useLookPreview } from '../../state/previews';
-import { chooseReference } from '../match/pickers';
+import { pickFiles } from '../../io/pick';
+import { setReference } from '../../state/actions';
 import { LookTile } from '../match/LookPicker';
 import { NameDialog } from '../../ui/Dialog';
 import { SortableList } from '../../ui/SortableList';
 import { IconMore, IconPlus } from '../../ui/icons';
 import { LookThumb, lookTags, PaletteStrip } from './LookThumb';
+
+/** Your starred looks, first in the built-in list, so they're one tap away. */
+function FavouritesSection() {
+  const items = useCatalog();
+  const favs = useFavourites((s) => s.keys);
+  const starred = items.filter((i) => favs.includes(i.key));
+  if (!starred.length) {
+    return <p className="text-[12px] text-white/55" data-testid="favourites-hint">Tap ☆ on a look to make it a favourite: it then comes first, here and in the editor.</p>;
+  }
+  return (
+    <section className="space-y-2" data-testid="library-favourites">
+      <h2 className="text-[11px] font-semibold tracking-wider text-white/55 uppercase">Favourites</h2>
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {starred.map((i) => <LookTile key={i.key} item={i} size="grid" testId={`library-fav-${i.key}`} onPicked={() => set({ mode: 'match' })} />)}
+      </div>
+    </section>
+  );
+}
 
 async function chooseCubes() {
   const files = await pickFilesCube();
@@ -39,7 +59,7 @@ function pickFilesCube(): Promise<File[]> {
   });
 }
 
-function LookRow({ look, handle, dragging, active, index }: { look: Look; handle: React.ReactNode; dragging: boolean; active: boolean; index: number }) {
+function LookRow({ look, handle, dragging, active, index, editing }: { look: Look; handle: React.ReactNode; dragging: boolean; active: boolean; index: number; editing?: boolean }) {
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const tags = lookTags(look);
@@ -65,6 +85,12 @@ function LookRow({ look, handle, dragging, active, index }: { look: Look; handle
             {tags.length > 0 && <div className="truncate text-[12px] text-white/60">{tags.join(' · ')}</div>}
           </div>
         </button>
+        {editing && (
+          <button onClick={() => void deleteLook(look.id)} aria-label={`Delete ${look.name}`} data-testid="look-row-delete"
+            className="h-9 shrink-0 rounded-full bg-red-500/15 px-3 text-[13px] text-red-300 active:scale-95">
+            Delete
+          </button>
+        )}
         <button onClick={() => setMenu((m) => !m)} aria-label={`More actions for ${look.name}`} aria-expanded={menu} data-testid="look-menu"
           className={`grid size-11 shrink-0 place-items-center rounded-full text-xl leading-none ${menu ? 'bg-white/10' : 'text-white/60'}`}>
           ⋯
@@ -94,7 +120,7 @@ function LookCard({ look, active, index }: { look: Look; active: boolean; index:
       <button onClick={() => openLook(look)} className="block w-full text-left active:opacity-80" data-testid="look-open">
         {preview ? <img src={preview} alt="" className="aspect-[4/5] w-full object-cover" /> : <LookThumb look={look} className="aspect-[4/5] w-full" />}
         <div className="px-3 pt-2 pb-2.5 pr-10">
-          <div className="truncate text-[14px] font-semibold" data-testid="look-name">{look.name}</div>
+          <div className="text-[14px] leading-tight font-semibold break-words" data-testid="look-name">{look.name}</div>
           <div className="truncate text-[11px] text-white/60">
             {look.source === 'cube' ? 'Imported LUT' : family ? familyLabel(family) : 'Look'}
             {index < 9 && <span className="hidden lg:inline"> · key {index + 1}</span>}
@@ -118,9 +144,13 @@ function LookCard({ look, active, index }: { look: Look; active: boolean; index:
   );
 }
 
+/** Copy a look from an image straight into your looks: it's saved, named after the file, and can be deleted again. */
 const copyLook = async () => {
-  set({ mode: 'match' });
-  await chooseReference();
+  const [f] = await pickFiles(false);
+  if (!f) return;
+  const id = `ref-${Date.now().toString(36)}`;
+  await setReference(f, f.name.replace(/\.[^.]+$/, ''), id);
+  if (get().reference?.id === id) await saveCurrentLook();
 };
 
 export function LibraryView() {
@@ -147,27 +177,31 @@ export function LibraryView() {
 
           {tab === 'mine' && (
             <>
-              {looks.length > 1 && (
+              {looks.length > 0 && (
                 <div className="mb-3 flex items-center justify-between text-[13px] text-white/60">
-                  <span>{ordering ? 'Drag to reorder. Your order is used in Edit and Camera.' : 'Tap a look to use it.'}</span>
-                  <button onClick={() => setOrdering((o) => !o)} className="min-h-11 pl-3 font-semibold text-accent" data-testid="reorder">{ordering ? 'Done' : 'Reorder'}</button>
+                  <span>{ordering ? 'Drag to reorder, or delete looks you no longer need.' : 'Tap a look to use it.'}</span>
+                  <button onClick={() => setOrdering((o) => !o)} className="min-h-11 pl-3 font-semibold text-accent" data-testid="reorder">{ordering ? 'Done' : 'Edit'}</button>
                 </div>
               )}
               {ordering ? (
                 <SortableList items={looks} getId={(l) => l.id} onReorder={reorderLooks}
-                  render={(look, handle, dragging) => <LookRow look={look} handle={handle} dragging={dragging} active={look.id === activeLookId} index={looks.indexOf(look)} />} />
+                  render={(look, handle, dragging) => <LookRow look={look} handle={handle} dragging={dragging} active={look.id === activeLookId} index={looks.indexOf(look)} editing />} />
               ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                   {looks.map((l, i) => <LookCard key={l.id} look={l} active={l.id === activeLookId} index={i} />)}
                   {loaded && (
-                    <button onClick={() => void copyLook()} data-testid="library-copy"
-                      className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-white/25 p-4 text-center text-[13px] text-white/80 active:scale-[0.98] ${looks.length ? '' : 'col-span-2 min-h-44 sm:col-span-3 lg:col-span-4'}`}>
-                      <IconPlus width={26} height={26} />
-                      {looks.length ? 'Copy a look from any image' : 'No saved looks yet'}
-                      <span className="text-[12px] text-white/55">
-                        {looks.length ? 'or import a .cube' : 'Tap the star in Edit to save one, or copy a look from any image.'}
-                      </span>
-                    </button>
+                    <div className={`flex flex-col gap-2 ${looks.length ? '' : 'col-span-2 sm:col-span-3 lg:col-span-4'}`}>
+                      <button onClick={() => void copyLook()} data-testid="library-copy"
+                        className="flex min-h-32 flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-white/25 p-4 text-center text-[13px] text-white/85 active:scale-[0.98]">
+                        <IconPlus width={26} height={26} />
+                        Copy a look from an image
+                        <span className="text-[12px] text-white/55">{looks.length ? 'Saved here, ready to use' : 'No saved looks yet. Pick any photo whose look you like.'}</span>
+                      </button>
+                      <button onClick={() => void chooseCubes()} data-testid="library-import-cube"
+                        className="h-11 rounded-2xl border border-white/15 text-[13px] text-white/80 active:scale-[0.98]">
+                        Import a .cube file
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -176,11 +210,12 @@ export function LibraryView() {
 
           {tab === 'built-in' && (
             <div className="space-y-5" data-testid="sample-families">
-              {SECTIONS.filter((s) => s.id !== 'saved').map((sec) => (
+              <FavouritesSection />
+              {GROUPS.filter((g) => g.id !== 'saved').map((sec) => (
                 <section key={sec.id} className="space-y-2">
                   <h2 className="text-[11px] font-semibold tracking-wider text-white/55 uppercase">{sec.label}</h2>
                   <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                    {BUILT_IN.filter((i) => i.section === sec.id).map((i) => (
+                    {BUILT_IN.filter((i) => groupOf(i) === sec.id).map((i) => (
                       <LookTile key={i.key} item={i} size="grid" testId={`library-${i.key}`} onPicked={() => set({ mode: 'match' })} />
                     ))}
                   </div>

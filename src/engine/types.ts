@@ -177,4 +177,6 @@ export interface Look {
   /** Portable LUT, built against the canonical prior. Used for capture and .cube export. */
   lut: LutData;
   defaults: LookParams;
+  /** The family of the built-in look it was saved from (else worked out from the analysis). */
+  family?: 'warm' | 'moody' | 'nature' | 'soft' | 'mono';
 }

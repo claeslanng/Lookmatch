@@ -49,6 +49,9 @@ export const IconLayers = (p: SVGProps<SVGSVGElement>) => (
 export const IconStar = ({ filled, ...p }: SVGProps<SVGSVGElement> & { filled?: boolean }) => (
   <svg {...base(p)} fill={filled ? 'currentColor' : 'none'}><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
 );
+export const IconBookmark = ({ filled, ...p }: SVGProps<SVGSVGElement> & { filled?: boolean }) => (
+  <svg {...base(p)} fill={filled ? 'currentColor' : 'none'}><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
+);
 export const IconBack = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)} strokeWidth={2.2}><path d="M15 5l-7 7 7 7" /></svg>;
 export const IconChevronDown = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)} strokeWidth={2.2}><path d="m6 9 6 6 6-6" /></svg>;
 export const IconSearch = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)} strokeWidth={2}><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>;

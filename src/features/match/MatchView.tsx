@@ -87,7 +87,7 @@ export function MatchView() {
           {ready && (
             <>
               {!desktop && <CompareHint />}
-              <div className="absolute right-3 bottom-3 flex gap-2 lg:top-8 lg:right-8 lg:bottom-auto">
+              <div className="absolute top-3 right-3 flex gap-2 lg:top-8 lg:right-8">
                 <SplitButton />
                 <ABButton />
               </div>
