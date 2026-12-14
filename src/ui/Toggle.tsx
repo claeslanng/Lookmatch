@@ -11,7 +11,7 @@ export function Toggle({ label, checked, onChange, hint, testId }: ToggleProps) 
     <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-[13px]">
       <span>
         <span className="text-white/85">{label}</span>
-        {hint && <span className="block text-[11px] text-white/45">{hint}</span>}
+        {hint && <span className="block text-[11px] text-white/60">{hint}</span>}
       </span>
       <button
         type="button"

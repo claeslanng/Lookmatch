@@ -175,7 +175,7 @@ export function Stage() {
           </span>
         )}
       </div>
-      {!ready && !(photo && hasRef) && <EmptyState />}
+      {!photo && <EmptyState />}
       {lutBusy && (
         <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-[12px] text-white/80" data-testid="busy">
           <Spinner /> Analysing…

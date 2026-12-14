@@ -35,11 +35,11 @@ export function ReferenceCard() {
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-semibold tracking-wider text-white/45 uppercase">{ref?.lookId ? 'Look' : 'Reference'}</h3>
+        <h3 className="text-[11px] font-semibold tracking-wider text-white/55 uppercase">Look</h3>
         <div className="flex items-center gap-1">
           <SaveLookButton />
           <button onClick={chooseReference} className="min-h-9 px-2 text-[13px] text-accent hover:underline" data-testid="change-reference">
-            {ref ? 'New reference' : 'Choose'}
+            Copy from an image
           </button>
         </div>
       </div>
@@ -54,7 +54,7 @@ export function ReferenceCard() {
           <Tags />
         </>
       ) : (
-        <div className="text-[13px] text-white/50">{busy ? 'Analysing…' : 'No reference yet.'}</div>
+        <div className="text-[13px] text-white/60">{busy ? 'Analysing…' : 'Pick a look below, or copy one from any image.'}</div>
       )}
       <LookPicker />
     </section>

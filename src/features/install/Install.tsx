@@ -78,3 +78,37 @@ export function InstallCard() {
     </div>
   );
 }
+
+/** The same tip as a slim, dismissible banner at the bottom of the Looks tab. */
+export function InstallBanner() {
+  const i = useInstall();
+  const [hidden, setHidden] = useState(() => localStorage.getItem(DISMISS) === '1');
+  const [open, setOpen] = useState(false);
+  if (hidden || (i.kind !== 'ios' && i.kind !== 'prompt')) return null;
+  const close = () => {
+    localStorage.setItem(DISMISS, '1');
+    setHidden(true);
+  };
+  return (
+    <div className="mx-4 mb-3 shrink-0 rounded-2xl bg-white/[0.07] px-3 py-2 text-[13px] lg:mx-auto lg:w-full lg:max-w-3xl" data-testid="install-card">
+      <div className="flex items-center gap-3">
+        <img src="/icons/apple-touch-icon.png" alt="" className="size-8 shrink-0 rounded-[8px]" />
+        <span className="min-w-0 flex-1 text-white/80">Install Lookmatch to keep your looks safe</span>
+        {i.kind === 'prompt' ? (
+          <button onClick={() => void i.run()} className="h-9 rounded-full bg-white px-3.5 text-[13px] font-semibold text-black">Install</button>
+        ) : (
+          <button onClick={() => setOpen((o) => !o)} className="min-h-9 px-1 font-semibold text-accent" aria-expanded={open}>How</button>
+        )}
+        <button onClick={close} aria-label="Dismiss" className="grid size-9 place-items-center rounded-full text-white/60 hover:text-white">
+          <IconClose width={16} height={16} />
+        </button>
+      </div>
+      {open && (
+        <p className="animate-fade-in pt-2 pb-1 text-[12px] leading-snug text-white/70">
+          Tap <IconShare width={14} height={14} className="-mt-0.5 inline" aria-label="Share" /> Share in Safari, then <span className="text-white">Add to Home Screen</span>.
+          It opens full screen, works offline, and keeps your looks safer from Safari clearing site data.
+        </p>
+      )}
+    </div>
+  );
+}

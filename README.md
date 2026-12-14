@@ -4,9 +4,13 @@ Copy the look of any image (a film still, a post, a painting, a screenshot) onto
 your live camera. Everything runs on your device: no uploads, no accounts, and it works offline once
 installed. How it works: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-- **Match**: a reference plus your photos → adjust → export at full resolution (or a batch)
-- **Capture**: the live camera with the look applied, then shoot with it
-- **Looks**: your saved looks, with `.cube` LUT export and import for Lightroom, Premiere, Resolve and Final Cut
+- **Edit**: pick your photo, try every look on it, adjust, export at full resolution (or a batch)
+- **Camera**: the live camera with any look applied (swipe to change look), then shoot with it
+- **Looks**: your saved looks as a gallery plus all built-in looks, with `.cube` LUT export and import for
+  Lightroom, Premiere, Resolve and Final Cut
+
+On a phone the three tabs sit in a bottom bar. Every look (saved, built-in presets and test images) is in
+one picker, shown on your own photo; a new photo starts with the look you used last.
 
 ## Run it locally
 

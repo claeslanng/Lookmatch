@@ -5,13 +5,11 @@ import { canvasStats, expectNoHorizontalOverflow, isMobile, loadSample, meanAbsD
 const vis = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
 async function saveLook(page: Page, name: string) {
-  if (isMobile(page)) await page.getByTestId('open-reference').click();
   await vis(page, 'save-look').click();
   await page.getByTestId('name-input').fill(name);
   await page.getByTestId('name-confirm').click();
   await expect(page.getByTestId('toast')).toContainText(`Saved “${name}”`);
   await expect(vis(page, 'save-look')).toHaveText('Saved ✓');
-  if (isMobile(page)) await page.keyboard.press('Escape');
 }
 
 async function openLibrary(page: Page) {
@@ -58,6 +56,7 @@ test('save looks, persist across reloads, rename, reorder, delete with undo', as
   // Reorder: drag the second row's handle above the first (from the top of the list: clicking the
   // ⋯ menu may have scrolled it on a phone, now that the samples make the page longer)
   await page.getByTestId('library').evaluate((el) => el.scrollTo(0, 0));
+  await page.getByTestId('reorder').click();
   const handle = page.getByTestId('drag-handle').nth(1);
   const hb = (await handle.boundingBox())!;
   const rowH = (await page.getByTestId('look-row').first().boundingBox())!.height;
@@ -68,6 +67,7 @@ test('save looks, persist across reloads, rename, reorder, delete with undo', as
   await expect(page.getByTestId('look-name').first()).toHaveText('Blue hour');
   // Wait for the new order to reach IndexedDB before reloading.
   await expect.poll(() => storedOrder(page)).toEqual(['Blue hour', 'Golden hour']);
+  await page.getByTestId('reorder').click();
   await page.reload();
   await openLibrary(page);
   expect(await names(page)).toEqual(['Blue hour', 'Golden hour']);
@@ -102,11 +102,9 @@ test('saved looks restore their settings; changes offer "Update look"', async ({
     const s = (window as any).__store.getState();
     (window as any).__store.setState({ params: { ...s.params, intensity: 90 } });
   });
-  if (isMobile(page)) await page.getByTestId('open-reference').click();
   await expect(vis(page, 'save-look')).toHaveText('Update look');
   await vis(page, 'save-look').click();
   await expect(page.getByTestId('toast')).toContainText('Updated “Soft”');
-  if (isMobile(page)) await page.keyboard.press('Escape');
 
   // Load another reference, then come back to the saved look from the library.
   await page.evaluate(() => {
@@ -183,7 +181,7 @@ test('library on a phone: big targets, nothing overflows', async ({ page }) => {
   await loadSample(page);
   await saveLook(page, 'Phone look');
   await openLibrary(page);
-  for (const id of ['look-menu', 'drag-handle', 'import-cube']) {
+  for (const id of ['look-menu', 'look-open', 'import-cube']) {
     const b = (await page.getByTestId(id).first().boundingBox())!;
     expect(b.height, id).toBeGreaterThanOrEqual(43.5); // 44 px (sub-pixel rounding)
   }

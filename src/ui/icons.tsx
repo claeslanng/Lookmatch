@@ -46,3 +46,15 @@ export const IconFlip = (p: SVGProps<SVGSVGElement>) => (
 export const IconLayers = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="7" y="7" width="13" height="13" rx="2" /><path d="M4 16V6a2 2 0 0 1 2-2h10" /></svg>
 );
+export const IconStar = ({ filled, ...p }: SVGProps<SVGSVGElement> & { filled?: boolean }) => (
+  <svg {...base(p)} fill={filled ? 'currentColor' : 'none'}><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+);
+export const IconBack = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)} strokeWidth={2.2}><path d="M15 5l-7 7 7 7" /></svg>;
+export const IconChevronDown = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)} strokeWidth={2.2}><path d="m6 9 6 6 6-6" /></svg>;
+export const IconSearch = (p: SVGProps<SVGSVGElement>) => <svg {...base(p)} strokeWidth={2}><circle cx="11" cy="11" r="6" /><path d="m20 20-4.5-4.5" /></svg>;
+export const IconLooks = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="9" cy="9.5" r="5" /><circle cx="15" cy="9.5" r="5" /><circle cx="12" cy="15" r="5" /></svg>
+);
+export const IconMore = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)} fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+);

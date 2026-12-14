@@ -23,12 +23,15 @@ interface PreviewState {
   urls: Record<string, string>;
   /** Look or sample id → the version of the look its tile shows (a changed look is redrawn). */
   versions: Record<string, string>;
+  /** Strength guard: looks that barely change your photo ('subtle') or wash it out ('strong'). */
+  notes: Record<string, 'subtle' | 'strong'>;
 }
 
-export const usePreviews = create<PreviewState>(() => ({ key: null, urls: {}, versions: {} }));
+export const usePreviews = create<PreviewState>(() => ({ key: null, urls: {}, versions: {}, notes: {} }));
 
 /** The preview tile for a look or sample on the active photo, once it's ready. */
 export const useLookPreview = (id: string) => usePreviews((s) => s.urls[id]);
+export const useLookNote = (id: string) => usePreviews((s) => s.notes[id]);
 
 // Sample analyses are made once per session (the samples never change).
 const sampleAnalyses = new Map<string, Promise<LookAnalysis>>();
@@ -90,6 +93,32 @@ function whenIdle(): Promise<void> {
 const lookVersion = (l: Look) => `${l.analysis ? 'a' : 'c'}:${l.analysis?.regions ? 'r' : ''}:${JSON.stringify(l.defaults)}`;
 const looksSig = (looks: Look[]) => looks.map((l) => `${l.id}=${lookVersion(l)}`).join(',');
 
+/** Mean luma and its spread (0–255) of an RGBA tile. */
+function tileStats(d: Uint8ClampedArray) {
+  let s = 0, s2 = 0;
+  const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    s += y;
+    s2 += y * y;
+  }
+  const mean = s / n;
+  return { mean, sd: Math.sqrt(Math.max(0, s2 / n - mean * mean)) };
+}
+
+/**
+ * How a look treats this photo: 'subtle' when the tile barely differs from the photo, 'strong' when it
+ * lifts and flattens it so much that the photo looks washed out at the usual strength.
+ */
+function judge(a: { mean: number; sd: number }, b: { mean: number; sd: number }, before: Uint8ClampedArray, after: Uint8ClampedArray): 'subtle' | 'strong' | null {
+  let diff = 0;
+  for (let i = 0; i < before.length; i++) if (i % 4 !== 3) diff += Math.abs(before[i] - after[i]);
+  diff /= (before.length / 4) * 3;
+  if (diff < 4) return 'subtle';
+  if (b.mean - a.mean > 28 && b.sd < a.sd * 0.75) return 'strong';
+  return null;
+}
+
 function toDataUrl(data: Uint8ClampedArray, width: number, height: number): string {
   const c = document.createElement('canvas');
   c.width = width;
@@ -105,7 +134,8 @@ async function build(photo: Photo, looks: Look[], key: string) {
   const source = photo.source ? { stats: photo.source.stats, sample: photo.source.sample } : null;
   const prev = usePreviews.getState();
   const same = prev.key === key;
-  usePreviews.setState({ key, urls: same ? prev.urls : {}, versions: same ? prev.versions : {} });
+  usePreviews.setState({ key, urls: same ? prev.urls : {}, versions: same ? prev.versions : {}, notes: same ? prev.notes : {} });
+  const before = tileStats(px.data);
   for (const item of itemsFor(looks)) {
     if (stale()) return;
     if (same && prev.urls[item.id] && prev.versions[item.id] === item.version) continue;
@@ -120,7 +150,14 @@ async function build(photo: Photo, looks: Look[], key: string) {
       const out = await engine().previewTile(look, source, { ...params, intensity: params.intensity || 75 }, img);
       if (stale()) return;
       const url = toDataUrl(out, px.width, px.height);
-      usePreviews.setState((s) => (s.key === key ? { urls: { ...s.urls, [item.id]: url }, versions: { ...s.versions, [item.id]: item.version } } : s));
+      const note = judge(before, tileStats(out), px.data, out);
+      usePreviews.setState((s) => {
+        if (s.key !== key) return s;
+        const notes = { ...s.notes };
+        if (note) notes[item.id] = note;
+        else delete notes[item.id];
+        return { urls: { ...s.urls, [item.id]: url }, versions: { ...s.versions, [item.id]: item.version }, notes };
+      });
     } catch (e) {
       console.warn('Look preview:', item.id, e);
     }
@@ -136,7 +173,7 @@ export function useLookPreviewsSync() {
   useEffect(() => {
     if (!photo) {
       generation++;
-      usePreviews.setState({ key: null, urls: {}, versions: {} });
+      usePreviews.setState({ key: null, urls: {}, versions: {}, notes: {} });
       return;
     }
     // Rebuild everything when the photo changes or its statistics arrive; otherwise only new or changed looks.

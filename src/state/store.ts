@@ -65,7 +65,7 @@ export interface AppState {
   exporting: { done: number; total: number } | null;
   exportFormat: 'jpeg' | 'png';
   /** Which mobile sheet is open. */
-  sheet: 'finetune' | 'reference' | 'export' | null;
+  sheet: 'finetune' | 'reference' | 'export' | 'photos' | null;
   toast: { id: number; text: string; action?: { label: string; run: () => void } } | null;
   /** Saved Looks, in library order. */
   looks: Look[];

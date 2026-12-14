@@ -25,7 +25,7 @@ export function PhotoStrip({ showWhenSingle = true }: { showWhenSingle?: boolean
           <button
             onClick={() => removePhoto(p.id)}
             aria-label={`Remove ${p.name}`}
-            className="absolute -top-1.5 -right-1.5 hidden size-6 place-items-center rounded-full bg-black/80 text-white/80 group-hover:grid"
+            className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-black/80 text-white/80 lg:hidden lg:group-hover:grid"
           >
             <IconClose width={14} height={14} />
           </button>
@@ -38,7 +38,7 @@ export function PhotoStrip({ showWhenSingle = true }: { showWhenSingle?: boolean
     </div>
     {showWhenSingle && photos.length > 1 && (
       <button onClick={() => void matchToActivePhoto()} disabled={activeIsRef} data-testid="photo-as-reference"
-        className="min-h-9 text-[13px] text-accent hover:underline disabled:text-white/40 disabled:no-underline">
+        className="min-h-9 text-[13px] text-accent hover:underline disabled:text-white/60 disabled:no-underline">
         {activeIsRef ? 'This photo is the reference' : 'Match the others to this photo'}
       </button>
     )}

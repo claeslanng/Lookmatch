@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Renderer } from '../../gl/Renderer';
 import { deliver, isTouchDevice } from '../../io/export';
 import { ACCEPT } from '../../io/decode';
-import { applyLook, renderParams } from '../../state/actions';
+import { renderParams } from '../../state/actions';
+import { applyItem, defaultItem, isCurrent, useCatalog, type CatalogItem } from '../../state/catalog';
 import { get, set, toast, useStore } from '../../state/store';
 import { Slider } from '../../ui/Slider';
 import { IconFlip, IconLayers, Spinner, IconCamera } from '../../ui/icons';
@@ -42,6 +43,12 @@ export function CaptureView() {
   const reference = useStore((s) => s.reference);
   const params = useStore((s) => s.params);
   const intensity = useStore((s) => s.params.intensity);
+  const catalog = useCatalog();
+
+  // The camera is useful from the first visit: with no look chosen yet, start with the default one.
+  useEffect(() => {
+    if (!get().reference && !get().referenceBusy) void applyItem(defaultItem(get().looks));
+  }, []);
 
   const updatePrefs = (p: Partial<Prefs>) =>
     setPrefs((old) => {
@@ -235,9 +242,25 @@ export function CaptureView() {
   });
 
   // ---- Touch on the preview: tap = focus (where supported), press and hold = original ----
-  const press = useRef<{ t: ReturnType<typeof setTimeout>; held: boolean } | null>(null);
+  const press = useRef<{ t: ReturnType<typeof setTimeout>; held: boolean; x: number; y: number } | null>(null);
+  const step = (dir: 1 | -1) => {
+    const i = catalog.findIndex((c) => isCurrent(c, get().reference));
+    const next = catalog[(i + dir + catalog.length) % catalog.length];
+    if (next) void applyItem(next);
+  };
+  const onMovePreview = (e: PointerEvent<HTMLCanvasElement>) => {
+    const p = press.current;
+    if (!p || p.held) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    // Swipe left or right to change look (cancels the hold-for-original and tap-to-focus).
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      clearTimeout(p.t);
+      press.current = null;
+      step(dx < 0 ? 1 : -1);
+    }
+  };
   const onDown = (e: PointerEvent<HTMLCanvasElement>) => {
-    const p = { held: false, t: setTimeout(() => { p.held = true; set({ holding: true }); }, 220) };
+    const p = { held: false, x: e.clientX, y: e.clientY, t: setTimeout(() => { p.held = true; set({ holding: true }); }, 220) };
     press.current = p;
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
   };
@@ -266,7 +289,7 @@ export function CaptureView() {
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-black" data-testid="capture-view">
       <div ref={wrapRef} className="relative min-h-0 flex-1 overflow-hidden">
-        <div className="absolute inset-0 grid justify-items-center items-center max-lg:items-start">
+        <div className="absolute inset-0 grid justify-items-center items-center">
           <div className="relative" style={fit ? { width: fit.cssW, height: fit.cssH } : { width: 0, height: 0 }}>
             <canvas
               ref={canvasRef}
@@ -274,6 +297,7 @@ export function CaptureView() {
               height={fit?.ph ?? 1}
               data-testid="capture-canvas"
               onPointerDown={onDown}
+              onPointerMove={onMovePreview}
               onPointerUp={onUp}
               onPointerCancel={onCancel}
               onContextMenu={(e) => e.preventDefault()}
@@ -295,6 +319,12 @@ export function CaptureView() {
                 style={{ left: focus.x, top: focus.y }} />
             )}
             {flash > 0 && <div key={flash} className="pointer-events-none absolute inset-0 bg-white animate-flash" />}
+            {live_ && reference && !showingOriginal && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-1.5" data-testid="capture-look-name">
+                <span key={reference.id} className="animate-fade-in rounded-full bg-black/55 px-3.5 py-1.5 text-[14px] font-semibold backdrop-blur-md">{reference.name}</span>
+                <span className="text-[11px] text-white/85 [text-shadow:0_1px_4px_#000]">Swipe to change look · hold for original</span>
+              </div>
+            )}
             {live_ && showingOriginal && (
               <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1 text-[12px] font-medium backdrop-blur-md">Original</div>
             )}
@@ -331,9 +361,9 @@ export function CaptureView() {
       <div className="pb-safe shrink-0 bg-black">
         <div className="mx-auto w-full max-w-xl px-4 pt-3">
           <div className={`flex items-center gap-3 transition-opacity ${reference ? '' : 'pointer-events-none opacity-40'}`}>
-            <span className="w-16 shrink-0 text-[12px] text-white/55">Intensity</span>
+            <span className="w-16 shrink-0 text-[12px] text-white/65">Strength</span>
             <div className="min-w-0 flex-1">
-              <Slider label="Intensity" value={intensity} defaultValue={75} onChange={(x) => set((s) => ({ params: { ...s.params, intensity: x } }))}
+              <Slider label="Strength" value={intensity} defaultValue={75} onChange={(x) => set((s) => ({ params: { ...s.params, intensity: x } }))}
                 showLabel={false} testId="capture-intensity" />
             </div>
             <span className="w-8 text-right text-[13px] tabular-nums text-white/80" data-testid="capture-intensity-value">{intensity}</span>
@@ -361,12 +391,12 @@ export function CaptureView() {
             <button
               onClick={() => nativeInput.current?.click()}
               disabled={!!shooting}
-              aria-label="Hi-res shot with the phone's camera"
-              title="Hi-res: take the photo with your phone's own camera at full resolution, then apply the look"
+              aria-label="HD: shoot with the phone's own camera at full resolution"
+              title="HD: take the photo with your phone's own camera at full resolution, then apply the look"
               data-testid="hires"
               className="flex size-12 flex-col items-center justify-center rounded-full border border-white/15 bg-white/5 text-[10px] font-semibold leading-none tracking-wide disabled:opacity-40"
             >
-              {shooting === 'native' ? <Spinner /> : <><span>HI</span><span className="mt-0.5 text-white/55">RES</span></>}
+              {shooting === 'native' ? <Spinner /> : <span className="text-[12px] font-bold">HD</span>}
             </button>
             <input ref={nativeInput} type="file" accept={ACCEPT} capture="environment" className="hidden" data-testid="hires-input"
               onChange={(e) => void onNativePhoto(e.target.files?.[0])} />
@@ -414,29 +444,30 @@ const GridGlyph = () => (
   </svg>
 );
 
-/** Your saved looks; tap to switch. */
+/** Every look (saved first, then the built-in ones); tap to switch, or swipe on the preview. */
 function LookCarousel() {
-  const looks = useStore((s) => s.looks);
-  const refId = useStore((s) => s.reference?.id);
-  const item = (active: boolean) =>
-    `relative size-14 shrink-0 overflow-hidden rounded-full border-2 transition-[border-color,transform] duration-200 active:scale-95 ${active ? 'border-accent' : 'border-transparent'}`;
-  if (!looks.length) {
-    return (
-      <div className="py-3 text-center text-[13px] text-white/60" data-testid="look-carousel-empty">
-        Save a look in{' '}
-        <button className="font-medium text-white underline underline-offset-2" onClick={() => set({ mode: 'match' })}>Match</button>{' '}
-        to use it here.
-      </div>
-    );
-  }
+  const items = useCatalog();
+  const ref = useStore((s) => s.reference);
+  const strip = useRef<HTMLDivElement>(null);
+  const current = items.findIndex((i) => isCurrent(i, ref));
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>('[aria-pressed=true]');
+    el?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, [current]);
+  const testId = (i: CatalogItem) => (i.look ? 'carousel-look' : i.preset ? `carousel-preset-${i.preset.id}` : `carousel-sample-${i.key}`);
   return (
-    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 py-3 [scrollbar-width:none]" data-testid="look-carousel">
-      {looks.map((l) => (
-        <button key={l.id} onClick={() => applyLook(l)} className="flex shrink-0 snap-center flex-col items-center gap-1" data-testid="carousel-look" aria-pressed={refId === l.id}>
-          <span className={item(refId === l.id)}><LookThumb look={l} className="size-full" /></span>
-          <span className="max-w-16 truncate text-[11px] text-white/70">{l.name}</span>
-        </button>
-      ))}
+    <div ref={strip} className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 py-3 [scrollbar-width:none]" data-testid="look-carousel">
+      {items.map((it) => {
+        const on = isCurrent(it, ref);
+        return (
+          <button key={it.key} onClick={() => void applyItem(it)} className="flex w-14 shrink-0 snap-center flex-col items-center gap-1" data-testid={testId(it)} aria-pressed={on} title={it.title}>
+            <span className={`relative size-14 overflow-hidden rounded-full border-2 transition-[border-color,transform] duration-200 active:scale-95 ${on ? 'border-accent' : 'border-transparent'}`}>
+              {it.look ? <LookThumb look={it.look} className="size-full" /> : <img src={it.thumb} alt="" loading="lazy" className="size-full object-cover" />}
+            </span>
+            <span className={`w-full truncate text-center text-[11px] ${on ? 'font-semibold text-white' : 'text-white/70'}`}>{it.name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

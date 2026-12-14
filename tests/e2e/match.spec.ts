@@ -5,12 +5,25 @@ import { join } from 'node:path';
 import { renderReference, srgbToLab } from '../../src/engine';
 import { canvasStats, expectNoHorizontalOverflow, isMobile, dropPhoto, fixture, loadSample, meanAbsDiff, waitForLook } from './helpers';
 
-test('empty state offers reference, photo and samples', async ({ page }) => {
+test('start screen asks for a photo first, with samples and the reference route', async ({ page }) => {
   await page.goto('/?e2e');
-  await expect(page.getByTestId('pick-reference')).toBeVisible();
   await expect(page.getByTestId('pick-photos')).toBeVisible();
-  await expect(page.getByTestId('sample-ref-sample-warm-film')).toBeVisible();
+  await expect(page.getByTestId('pick-reference')).toBeVisible();
+  await expect(page.getByTestId('sample-photo-portrait')).toBeVisible();
   await expectNoHorizontalOverflow(page);
+  // A photo gets a look straight away.
+  await page.getByTestId('sample-photo-portrait').click();
+  await page.waitForFunction(() => {
+    const s = window.__store.getState();
+    return s.reference?.id === 'preset-warm-fade' && !!s.lut && !s.lutBusy;
+  });
+});
+
+test('the last look used is the next photo\'s starting look', async ({ page }) => {
+  await loadSample(page, 'sample-ember', 'portrait');
+  await page.reload();
+  await page.getByTestId('sample-photo-city').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'sample-ember');
 });
 
 test('matches a sample and shows palette and tags', async ({ page }) => {
@@ -108,16 +121,15 @@ test('sample photos: the unedited portrait and city shot load and get the look',
 
 test('presets: a portrait and a city preset apply their look from the one look picker, with no Unsplash photo shipped', async ({ page }) => {
   await page.goto('/?e2e');
-  const picker = page.getByTestId('preset-picker');
-  await expect(picker).toBeVisible();
-  await picker.getByTestId('preset-soft-mono').click();
+  await page.getByTestId('sample-photo-portrait').click();
+  await page.waitForFunction(() => !!window.__store.getState().reference && !window.__store.getState().referenceBusy);
+  await page.getByTestId('strip-preset-soft-mono').click();
   await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-soft-mono');
   const ref = await page.evaluate(() => {
     const r = window.__store.getState().reference!;
     return { name: r.name, regions: !!r.analysis?.regions, sample: r.analysis?.sample instanceof Float32Array && r.analysis.sample.length };
   });
   expect(ref).toEqual({ name: 'Soft Mono', regions: true, sample: 12288 });
-  await page.getByTestId('sample-photo-portrait').click();
   await waitForLook(page);
   // A black-and-white look leaves the portrait nearly without colour.
   const m = await canvasStats(page);

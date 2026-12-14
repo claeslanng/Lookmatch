@@ -18,7 +18,7 @@ async function tileMean(page: import('@playwright/test').Page, selector: string)
 
 test('the look picker previews every look on my photo', async ({ page }) => {
   await loadSample(page, 'sample-warm-film', 'day');
-  const strip = isMobile(page) ? 'look-strip-compact' : 'look-strip';
+  const strip = 'look-strip';
   const tile = (id: string) => `[data-testid=${strip}] [data-testid=strip-sample-${id}]`;
   for (const id of ['sample-bw-contrast', 'sample-ember', 'sample-evergreen']) {
     await expect(page.locator(tile(id))).toHaveAttribute('data-preview', 'ready', { timeout: 60_000 });
