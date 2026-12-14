@@ -4,13 +4,18 @@ Copy the look of any image (a film still, a post, a painting, a screenshot) onto
 your live camera. Everything runs on your device: no uploads, no accounts, and it works offline once
 installed. How it works: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+**Try it:** [lookmatch-seven.vercel.app](https://lookmatch-seven.vercel.app) (open it in Safari on iPhone and
+add it to the Home Screen to use it as an app).
+
 - **Edit**: pick your photo, try every look on it, adjust, export at full resolution (or a batch)
 - **Camera**: the live camera with any look applied (swipe to change look), then shoot with it
-- **Looks**: your saved looks as a gallery plus all built-in looks, with `.cube` LUT export and import for
+- **Looks**: your saved looks, favourites and every built-in look, with `.cube` LUT export and import for
   Lightroom, Premiere, Resolve and Final Cut
 
-On a phone the three tabs sit in a bottom bar. Every look (saved, built-in presets and test images) is in
-one picker, shown on your own photo; a new photo starts with the look you used last.
+On a phone the three tabs sit in a bottom bar. Every look (your own, about 60 built-in presets and the
+sample looks) is in one picker, previewed on your own photo and sorted into categories: Classics, Warm,
+Cool & moody, Night & neon, Nature, Soft & bright and Black & white. Star a look to keep it at the front.
+A new photo starts with the look you used last, and every built-in look starts at 75% strength.
 
 ## Run it locally
 
@@ -47,14 +52,14 @@ Both give you an `https://` address, which the camera and installing need.
 2. Tap **Share** (the square with the arrow), then **Add to Home Screen**, then **Add**.
 3. Open **Lookmatch** from the Home Screen. It runs full screen, with its own icon and launch screen, and
    works offline: everything, samples included, is stored on the phone after the first visit.
-4. In Capture, tap **Start camera** and allow access. The installed app may ask for the camera again,
+4. In Camera, tap **Start camera** and allow access. The installed app may ask for the camera again,
    separately from Safari.
 
 On Android and desktop, Chrome and Edge show an **Install** button (in the top bar on desktop, and on the
 Looks tab).
 
-**Updates:** when a new version is deployed, the app shows *A new version of Lookmatch is ready*;
-tap **Reload**. It never reloads by itself, so it can't interrupt an edit.
+**Updates:** a new version is applied by itself when no photo is open. While you're editing, the app shows
+*A new version of Lookmatch is ready* instead; tap **Reload**, so an update never interrupts an edit.
 
 **Your looks live on the device** (IndexedDB), not in an account. iOS can clear storage of websites
 you haven't used for a few weeks; installing to the Home Screen protects against that, and
@@ -65,14 +70,17 @@ you haven't used for a few weeks; installing to the Home Screen protects against
 Framing doesn't count as part of a look: black letterbox/pillarbox bars, white frames and flat margins
 around a reference are ignored when it's analysed, and bars in your own photos are left as they are.
 
-Match mode: pick a reference and one or more photos (or tap a sample), then adjust:
+**Edit**: pick one or more photos, then pick a look (or copy one from any image) and adjust:
 
-- **Look picker**: every saved look and sample is previewed *on your photo*, so you can see what each one does
-  before tapping it. **Family** chips (Warm, Cool & moody, Nature, Soft & bright, Black & white) narrow the list;
-  a look's family is worked out from its colours and tones, so saved looks are sorted without any tagging
+- **Look picker**: every look is previewed *on your photo*, so you can see what each one does before tapping
+  it. The chosen look stays centred in the strip, and its category chip is outlined. **Category** chips
+  (Classics, Warm, Cool & moody, Night & neon, Nature, Soft & bright, Black & white, plus Favourites and Saved)
+  narrow the list; a saved look's category is worked out from its colours and tones, so nothing needs tagging.
+  Tap the ★ on a look to make it a favourite. **Copy from an image** turns any picture into a look
+- **Start over**: tap your photo's thumbnail at the top left to add photos, remove one, or start over
 - **Match the others to this photo** (with several photos): the active photo becomes the reference, to make a
   set consistent, for example a shoot where one picture is already edited the way you want
-- **Intensity** (0–100, default 75), plus **Fine-tune**: Color, Tone/Contrast, Saturation, Grain, Vignette, Glow
+- **Strength** (0–100, default 75), plus **Fine-tune**: Color, Tone/Contrast, Saturation, Grain, Vignette, Glow
 - **Adapt to my photo** (on by default), with automatic **exposure match** (or a manual 0–100)
 - **Protect skin tones**: on/off, plus a strength slider
 - **Smart regions** (on by default, with *Adapt to my photo*): when both pictures have a person in them, a
@@ -85,16 +93,16 @@ Match mode: pick a reference and one or more photos (or tap a sample), then adju
   With several photos you can export them all (a zip on desktop).
 - **Save look**: stores the reference's analysis, a portable LUT, a thumbnail, its palette and your current
   settings on this device (IndexedDB). If you change the settings later, the button becomes **Update look**.
-- Desktop shortcuts (Match): hold <kbd>Space</kbd> for the original, <kbd>B</kbd> A/B, <kbd>S</kbd> split,
+- Desktop shortcuts (Edit): hold <kbd>Space</kbd> for the original, <kbd>B</kbd> A/B, <kbd>S</kbd> split,
   <kbd>1</kbd>–<kbd>9</kbd> saved looks (or the samples while you have none), <kbd>E</kbd> export. Drop images on the left half of the window
   for the reference, or on the right half for your photos.
 
-**Capture** is the live camera with the look applied:
+**Camera** is the live camera with the look applied:
 
 - tap **Start camera** the first time (iOS needs a tap); after that it starts by itself
-- pick one of your saved looks from the carousel (save one in Match first), and set **Intensity** over the camera view
+- pick any look from the carousel (or swipe the picture to change look), and set the strength over the camera view
 - the look keeps adapting to what the camera sees, about once a second, with a smooth cross-fade, so it
-  stays balanced from daylight to a dark room (turn off **Adapt to my photo** in Match for a fixed look)
+  stays balanced from daylight to a dark room (turn off **Adapt to my photo** in Edit for a fixed look)
 - **Smart regions** work live too: with a person in view, the background gets the reference's backdrop
   while you stay lit. Segmentation runs as often as the device allows (every frame on a recent iPhone)
 - **A/B** shows the original instantly; press and hold the picture for a quick peek. The shutter saves what's
@@ -107,15 +115,15 @@ Match mode: pick a reference and one or more photos (or tap a sample), then adju
 
 The **Looks** tab is your library:
 
-- tap a look to open it in Match, with its saved settings
-- drag the handle to reorder; rename, delete (with undo) or **Export .cube** from the ⋯ menu
+- tap a look to open it in Edit, with its saved settings; favourites are listed first
+- looks you copy from an image or import are saved under **Mine**, and can be deleted again
+- tap **Edit** to reorder or delete; rename, delete (with undo) or **Export .cube** from the ⋯ menu; drag the handle to reorder; rename, delete (with undo) or **Export .cube** from the ⋯ menu
 - **Import .cube** brings in 3D LUTs from Lightroom, Premiere, DaVinci Resolve or Final Cut. Any size works;
   they're resampled to 33³. An imported LUT is applied as-is, so the adaptive and skin options don't apply to it.
 - an exported `.cube` contains the colour grade only. Grain, vignette and glow are separate effects that a LUT
   can't express. It uses the portable version of the look, built with your skin-protection setting.
 
-![Match mode on desktop](docs/images/stage2-desktop.jpg)
-![Match mode on iPhone, and the fine-tune sheet](docs/images/stage2-iphone.jpg)
+<img src="docs/images/edit-iphone.jpg" alt="Edit on iPhone: the Orange & Teal look, category chips and the look strip" width="300"> <img src="docs/images/edit-desktop.jpg" alt="Edit on desktop" width="520">
 
 ## Development
 
@@ -142,7 +150,7 @@ vignette and glow are separate shader passes on top.*
 - **iPhone live shots** come from the video stream (about 1920×1440); use **HI RES** for full resolution.
   Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
 - **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
-- Frame rate in Capture depends on the device; it's built for 30 fps on a recent iPhone. Live Smart regions
+- Frame rate in Camera depends on the device; it's built for 30 fps on a recent iPhone. Live Smart regions
   run person detection in a background worker on a small copy of each frame, so the preview never waits for
   it; on a slow device the silhouette updates less often but the picture stays smooth. Detection pauses while
   Intensity is 0 or the original is showing. For comparing on a device: `?seg=gpu` tries MediaPipe's GPU
