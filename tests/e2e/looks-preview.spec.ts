@@ -73,3 +73,14 @@ test('match the other photos to one of mine', async ({ page }) => {
   await expect(page.getByTestId('photo-as-reference')).toBeDisabled();
   await waitForLook(page);
 });
+
+test('the category of the look on screen is highlighted', async ({ page }) => {
+  await loadSample(page, 'sample-warm-film', 'day');
+  const strip = page.getByTestId('look-strip');
+  await expect(page.getByTestId('family-warm')).toHaveAttribute('data-current', 'true');
+  await strip.getByTestId('strip-preset-noir').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-noir');
+  await expect(page.getByTestId('family-mono')).toHaveAttribute('data-current', 'true');
+  await expect(page.getByTestId('family-warm')).toHaveAttribute('data-current', 'false');
+  await expect(page.getByTestId('family-mono')).toBeInViewport();
+});

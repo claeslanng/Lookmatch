@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FAMILIES, type FamilyId } from '../../engine/families';
 import { applyItem, groupLabel, groupOf, GROUPS, isCurrent, useCatalog, type CatalogItem } from '../../state/catalog';
 import { useLookNote, useLookPreview } from '../../state/previews';
@@ -93,10 +93,20 @@ function Chips({ filter, setFilter, items, testPrefix }: { filter: Filter; setFi
   }, [items]);
   const hasSaved = items.some((i) => i.section === 'saved');
   const hasFavs = useFavourites((s) => s.keys.length > 0);
-  const chip = (on: boolean) =>
-    `h-8 shrink-0 rounded-full border px-3 text-[12px] transition-colors duration-150 ${on ? 'border-white bg-white font-semibold text-black' : 'border-white/15 text-white/75 hover:bg-white/10'}`;
+  // The category of the look on screen is outlined in gold (and scrolled into view), so you can
+  // always see where the current look belongs. A filled chip is the filter you chose.
+  const current = useStore((s) => {
+    const item = items.find((i) => isCurrent(i, s.reference));
+    return item ? groupOf(item) : null;
+  });
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    row.current?.querySelector<HTMLElement>('[data-current=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+  }, [current]);
+  const chip = (on: boolean, here = false) =>
+    `h-8 shrink-0 rounded-full border px-3 text-[12px] transition-colors duration-150 ${on ? 'border-white bg-white font-semibold text-black' : here ? 'border-accent font-semibold text-accent' : 'border-white/15 text-white/75 hover:bg-white/10'}`;
   return (
-    <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:px-0" role="group" aria-label="Look families" data-testid={`${testPrefix}family-chips`}>
+    <div ref={row} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:px-0" role="group" aria-label="Look families" data-testid={`${testPrefix}family-chips`}>
       <button className={chip(filter === 'all')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
       {hasFavs && (
         <button className={`${chip(filter === 'fav')} inline-flex items-center gap-1`} aria-pressed={filter === 'fav'} onClick={() => setFilter(filter === 'fav' ? 'all' : 'fav')} data-testid={`${testPrefix}family-fav`}>
@@ -104,10 +114,10 @@ function Chips({ filter, setFilter, items, testPrefix }: { filter: Filter; setFi
         </button>
       )}
       {hasSaved && (
-        <button className={chip(filter === 'saved')} aria-pressed={filter === 'saved'} onClick={() => setFilter(filter === 'saved' ? 'all' : 'saved')} data-testid={`${testPrefix}family-saved`}>Saved</button>
+        <button className={chip(filter === 'saved', current === 'saved')} data-current={current === 'saved'} aria-pressed={filter === 'saved'} onClick={() => setFilter(filter === 'saved' ? 'all' : 'saved')} data-testid={`${testPrefix}family-saved`}>Saved</button>
       )}
       {present.map((f) => (
-        <button key={f.id} className={chip(filter === f.id)} aria-pressed={filter === f.id} onClick={() => setFilter(filter === f.id ? 'all' : f.id)} data-testid={`${testPrefix}family-${f.id}`}>
+        <button key={f.id} className={chip(filter === f.id, current === f.id)} data-current={current === f.id} aria-pressed={filter === f.id} onClick={() => setFilter(filter === f.id ? 'all' : f.id)} data-testid={`${testPrefix}family-${f.id}`}>
           {f.label}
         </button>
       ))}
