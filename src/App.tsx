@@ -70,7 +70,7 @@ export default function App() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-black text-white">
       {desktop && <TopBar />}
-      <main className="pl-safe pr-safe flex min-h-0 min-w-0 flex-1 max-lg:pt-[env(safe-area-inset-top)]">
+      <main className="pl-safe pr-safe flex min-h-0 min-w-0 flex-1 max-lg:pt-[calc(env(safe-area-inset-top)+14px)]">
         {/* Match stays mounted so its WebGL context and state survive tab switches. */}
         <div className={mode === 'match' ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}><MatchView /></div>
         {mode === 'capture' && <CaptureView />}
