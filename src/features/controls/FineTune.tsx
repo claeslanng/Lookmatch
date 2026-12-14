@@ -5,7 +5,7 @@ import { Toggle } from '../../ui/Toggle';
 import { IconReset } from '../../ui/icons';
 
 /** Fine-tune controls. LUT-affecting changes (skin, adaptive, exposure) rebuild in the worker. */
-export function FineTune() {
+export function FineTune({ part = 'all' }: { part?: 'all' | 'options' }) {
   const p = useStore((s) => s.params);
   const exposureUsed = useStore((s) => s.exposureUsed);
   const hasPhotoStats = useStore((s) => !!s.photos.find((x) => x.id === s.activeId)?.source);
@@ -31,22 +31,24 @@ export function FineTune() {
 
   return (
     <div className="space-y-2" data-testid="finetune">
+      {part === 'all' && <>
       <Slider label="Color" value={p.color} defaultValue={100} onChange={(v) => setParams({ color: v })} testId="slider-color" />
       <Slider label="Tone / Contrast" value={p.tone} defaultValue={100} onChange={(v) => setParams({ tone: v })} testId="slider-tone" />
       <Slider label="Saturation" value={p.saturation} defaultValue={100} onChange={(v) => setParams({ saturation: v })} testId="slider-saturation" />
       <Slider label="Grain" value={p.grain} defaultValue={0} onChange={(v) => setParams({ grain: v })} testId="slider-grain" />
       <Slider label="Vignette" value={p.vignette} defaultValue={0} onChange={(v) => setParams({ vignette: v })} testId="slider-vignette" />
       <Slider label="Glow" value={p.bloom} defaultValue={0} onChange={(v) => setParams({ bloom: v })} testId="slider-bloom" />
+      </>}
 
       {fixedLut && (
-        <p className="mt-3 border-t border-white/10 pt-3 text-[12px] text-white/45">
+        <p className={`text-[12px] text-white/60 ${part === 'all' ? 'mt-3 border-t border-white/10 pt-3' : ''}`}>
           Imported LUT: applied as-is, so adapting to your photo and skin protection aren't available.
         </p>
       )}
-      <div className={`mt-3 border-t border-white/10 pt-2 ${fixedLut ? 'hidden' : ''}`}>
+      <div className={`${part === 'all' ? 'mt-3 border-t border-white/10 pt-2' : ''} ${fixedLut ? 'hidden' : ''}`}>
         <Toggle
-          label="Adapt to my photo"
-          hint={p.adaptive ? 'Re-analyses your photo so very different scenes stay balanced' : 'Uses the portable look (same as the .cube export)'}
+          label="Smart match"
+          hint={p.adaptive ? 'Adapts light and colour to your photo, so very different scenes stay balanced' : 'Off: the portable look, the same as the .cube export'}
           checked={p.adaptive}
           onChange={(v) => { setParams({ adaptive: v }); rebuild(); }}
           testId="toggle-adaptive"
@@ -91,9 +93,11 @@ export function FineTune() {
           <Slider label="Skin protection strength" value={p.skinStrength} defaultValue={70} onChange={(v) => setParams({ skinStrength: v })} onCommit={rebuild} testId="slider-skin" />
         )}
       </div>
-      <button onClick={resetParams} className="mt-2 flex min-h-11 items-center gap-2 text-[13px] text-white/60 hover:text-white">
-        <IconReset width={16} height={16} /> Reset to the reference's values
-      </button>
+      {part === 'all' && (
+        <button onClick={resetParams} className="mt-2 flex min-h-11 items-center gap-2 text-[13px] text-white/65 hover:text-white">
+          <IconReset width={16} height={16} /> Reset to the look's values
+        </button>
+      )}
     </div>
   );
 }

@@ -18,12 +18,10 @@ async function openCapture(page: Page) {
   await page.waitForFunction(() => (window.__captureFps ?? 0) > 0, null, { timeout: 20_000 });
 }
 
-/** Capture has no sample presets: pick the sample in Match, then come back (camera restarts). */
+/** Every look is in the camera's own carousel. */
 async function pickSample(page: Page, id: string) {
-  await page.getByTestId('tab-match').click();
-  await page.getByTestId(`sample-ref-${id}`).click();
-  await page.waitForFunction((x) => window.__store.getState().reference?.id === x, id);
-  await page.getByTestId('tab-capture').click();
+  await page.getByTestId(`carousel-sample-${id}`).click();
+  await page.waitForFunction((x) => window.__store.getState().reference?.id === x && !window.__store.getState().referenceBusy, id);
   await expect(page.getByTestId('shutter')).toBeEnabled();
 }
 
@@ -60,13 +58,17 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
   const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(ov).toBeLessThanOrEqual(0);
 
-  // Without a look the feed is untouched and colourful (fake camera pattern).
+  // The camera starts with a look; the original (B) is the untouched, colourful fake camera pattern.
+  await page.waitForFunction(() => !!window.__store.getState().reference);
+  await page.evaluate(() => window.__store.setState({ bypass: true }));
+  await page.waitForTimeout(300);
   const plain = await canvasMean(page);
   expect(plain.sat).toBeGreaterThan(20);
+  await page.evaluate(() => window.__store.setState({ bypass: false }));
 
-  // No sample presets in Capture; with no saved looks it points to Match instead.
-  await expect(page.locator('[data-testid^=carousel-sample-]')).toHaveCount(0);
-  await expect(page.getByTestId('look-carousel-empty')).toBeVisible();
+  // Every look is offered here, saved or not.
+  await expect(page.locator('[data-testid^=carousel-sample-]')).toHaveCount(8);
+  await expect(page.locator('[data-testid^=carousel-preset-]').first()).toBeVisible();
 
   // Pick the B&W look: the live picture loses its colour.
   await pickSample(page, bw);
@@ -107,7 +109,7 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
     return { names: s.files.map((f) => f.name), graded: await sat(s.files[0].blob), orig: await sat(s.files[1].blob), source: s.source };
   });
   expect(shot.names).toHaveLength(2);
-  expect(shot.names[0]).toMatch(/^lookmatch-\d{8}-\d{6}-high-contrast-b-w\.jpg$/);
+  expect(shot.names[0]).toMatch(/^lookmatch-\d{8}-\d{6}-bold-b-w\.jpg$/);
   expect(shot.names[1]).toMatch(/-original\.jpg$/);
   expect(shot.graded.sat).toBeLessThan(6);
   expect(shot.orig.sat).toBeGreaterThan(20);

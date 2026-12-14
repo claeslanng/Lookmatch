@@ -47,15 +47,17 @@ describe('Smart regions', () => {
     expect(ref.regions!.background!.stats.mean[0]).toBeLessThan(15);
   });
 
-  it('turns a white wall into the dark backdrop while the face stays lit', () => {
+  it('darkens a white wall towards the dark backdrop, without cutting the person out', () => {
     const src = analyzeSource(snapshot.img, 384, snapshot.mask);
     const r = buildRegionLuts(ref, src, DEFAULT_PARAMS)!;
     expect(r).toBeTruthy();
+    const wall0 = srgbToLab(225 / 255, 222 / 255, 215 / 255)[0], face0 = srgbToLab(200 / 255, 150 / 255, 128 / 255)[0];
     const wall = L(r.background, [225, 222, 215]);
     const face = L(r.person, [200, 150, 128]);
-    expect(wall).toBeLessThan(25); // was ≈ 88
-    expect(face).toBeGreaterThan(55); // stays bright
-    expect(face - wall).toBeGreaterThan(35);
+    expect(wall).toBeLessThan(wall0 - 12); // the wall moves towards the studio backdrop (was ≈ 88)
+    expect(face).toBeGreaterThan(55); // the face stays lit
+    // …but only so far: a wall crushed to black around a lit face reads as a cut-out.
+    expect((wall - wall0) - (face - face0)).toBeGreaterThan(-26);
     // The shirt stays dark (no lifted blacks).
     expect(L(r.person, [30, 30, 32])).toBeLessThan(22);
   });

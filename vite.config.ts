@@ -73,7 +73,7 @@ export default defineConfig({
       },
       workbox: {
         // Everything the app needs offline, including the lazily loaded HEIC decoder and the samples.
-        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,json,webmanifest}'],
         // Person detection (~27 MB) is fetched the first time it's used, then cached for offline.
         globIgnores: ['mediapipe/**', 'models/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,

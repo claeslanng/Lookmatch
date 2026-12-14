@@ -25,15 +25,21 @@ export async function dropPhoto(page: Page, name: string) {
 }
 
 /**
- * Loads a sample reference plus a photo. 'day' and 'night' are synthetic test scenes from
- * tests/fixtures; 'portrait' and 'city' are the app's own sample buttons.
+ * Loads a photo, then picks a sample look in the editor's look strip, the way a user does now that the
+ * app starts with the photo. 'day' and 'night' are synthetic test scenes from tests/fixtures; 'portrait'
+ * and 'city' are the app's own sample photos.
  */
 export async function loadSample(page: Page, ref = 'sample-warm-film', photo: 'day' | 'night' | 'portrait' | 'city' = 'day') {
   await page.goto('/?e2e');
-  await page.getByTestId(`sample-ref-${ref}`).click();
-  await page.waitForFunction(() => !!window.__store.getState().reference);
   if (photo === 'portrait' || photo === 'city') await page.getByTestId(`sample-photo-${photo}`).click();
   else await dropPhoto(page, `photo-${photo}.jpg`);
+  // A new photo starts with a default look; wait for it before choosing ours.
+  await page.waitForFunction(() => {
+    const s = window.__store.getState();
+    return s.photos.length > 0 && !!s.reference && !s.referenceBusy;
+  });
+  await page.getByTestId(`strip-sample-${ref}`).click();
+  await page.waitForFunction((r) => window.__store.getState().reference?.id === r, ref);
   await waitForLook(page);
 }
 

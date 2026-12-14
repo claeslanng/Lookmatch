@@ -5,13 +5,11 @@ import { canvasStats, expectNoHorizontalOverflow, isMobile, loadSample, meanAbsD
 const vis = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
 
 async function saveLook(page: Page, name: string) {
-  if (isMobile(page)) await page.getByTestId('open-reference').click();
   await vis(page, 'save-look').click();
   await page.getByTestId('name-input').fill(name);
   await page.getByTestId('name-confirm').click();
   await expect(page.getByTestId('toast')).toContainText(`Saved “${name}”`);
   await expect(vis(page, 'save-look')).toHaveText('Saved ✓');
-  if (isMobile(page)) await page.keyboard.press('Escape');
 }
 
 async function openLibrary(page: Page) {
@@ -58,6 +56,7 @@ test('save looks, persist across reloads, rename, reorder, delete with undo', as
   // Reorder: drag the second row's handle above the first (from the top of the list: clicking the
   // ⋯ menu may have scrolled it on a phone, now that the samples make the page longer)
   await page.getByTestId('library').evaluate((el) => el.scrollTo(0, 0));
+  await page.getByTestId('reorder').click();
   const handle = page.getByTestId('drag-handle').nth(1);
   const hb = (await handle.boundingBox())!;
   const rowH = (await page.getByTestId('look-row').first().boundingBox())!.height;
@@ -68,6 +67,7 @@ test('save looks, persist across reloads, rename, reorder, delete with undo', as
   await expect(page.getByTestId('look-name').first()).toHaveText('Blue hour');
   // Wait for the new order to reach IndexedDB before reloading.
   await expect.poll(() => storedOrder(page)).toEqual(['Blue hour', 'Golden hour']);
+  await page.getByTestId('reorder').click();
   await page.reload();
   await openLibrary(page);
   expect(await names(page)).toEqual(['Blue hour', 'Golden hour']);
@@ -102,11 +102,9 @@ test('saved looks restore their settings; changes offer "Update look"', async ({
     const s = (window as any).__store.getState();
     (window as any).__store.setState({ params: { ...s.params, intensity: 90 } });
   });
-  if (isMobile(page)) await page.getByTestId('open-reference').click();
   await expect(vis(page, 'save-look')).toHaveText('Update look');
   await vis(page, 'save-look').click();
   await expect(page.getByTestId('toast')).toContainText('Updated “Soft”');
-  if (isMobile(page)) await page.keyboard.press('Escape');
 
   // Load another reference, then come back to the saved look from the library.
   await page.evaluate(() => {
@@ -183,7 +181,7 @@ test('library on a phone: big targets, nothing overflows', async ({ page }) => {
   await loadSample(page);
   await saveLook(page, 'Phone look');
   await openLibrary(page);
-  for (const id of ['look-menu', 'drag-handle', 'import-cube']) {
+  for (const id of ['look-menu', 'look-open', 'import-cube']) {
     const b = (await page.getByTestId(id).first().boundingBox())!;
     expect(b.height, id).toBeGreaterThanOrEqual(43.5); // 44 px (sub-pixel rounding)
   }
@@ -208,3 +206,40 @@ function storedOrder(page: Page) {
       }),
   );
 }
+
+test('star favourite looks: they come first, and stay starred after a reload', async ({ page }) => {
+  await loadSample(page);
+  const strip = page.getByTestId('look-strip');
+  // The look on screen shows its star in the strip; starring it moves it to the front.
+  await strip.getByTestId('strip-preset-noir').click();
+  await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-noir');
+  await strip.getByTestId('fav-preset-noir').click();
+  await expect(strip.getByTestId('fav-preset-noir')).toHaveAttribute('aria-pressed', 'true');
+  await expect(strip.locator('button[data-testid^=strip-]').first()).toHaveAttribute('data-testid', 'strip-preset-noir');
+  // The Favourites chip narrows the strip to starred looks.
+  await page.getByTestId('family-fav').click();
+  await expect(strip.locator('button[data-testid^=strip-]')).toHaveCount(1);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lookmatch.favourites') ?? '[]'))).toEqual(['preset-noir']);
+  await openLibrary(page);
+  await page.getByTestId('looks-built-in').click();
+  await expect(page.getByTestId('library-favourites').getByTestId('library-fav-preset-noir')).toBeVisible();
+  // Unstar it again.
+  await page.getByTestId('library-favourites').getByTestId('fav-preset-noir').click();
+  await expect(page.getByTestId('library-favourites')).toHaveCount(0);
+});
+
+test('copy a look from an image in Looks saves it to Mine, and Edit can delete it', async ({ page }) => {
+  await page.goto('/?e2e');
+  await openLibrary(page);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('library-copy').click();
+  await (await chooser).setFiles('public/samples/ref-evergreen.jpg');
+  await expect(page.getByTestId('look-name')).toHaveText(['ref-evergreen']);
+  await expect(page.getByTestId('looks-mine')).toHaveText('Mine · 1');
+  await page.getByTestId('reorder').click(); // "Edit"
+  await page.getByTestId('look-row-delete').click();
+  await expect(page.getByTestId('look-row')).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toContainText('Deleted');
+  await expect.poll(() => storedOrder(page)).toEqual([]);
+});

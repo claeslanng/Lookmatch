@@ -6,15 +6,20 @@ import { decodeImage, pixelsOf } from '../io/decode';
 import { fetchBlob, SAMPLE_REFS } from '../samples';
 import { loadPresetAnalysis, PRESETS } from '../presets';
 import { engine } from '../workers/engineClient';
+import { useFavourites } from './favourites';
 import { activePhoto, useStore, type Photo } from './store';
 
 /**
  * Live look previews: every look in the picker shown on *your* photo, so you can see what each one
  * does before tapping it. Small tiles, colour grade only (grain, vignette and glow are left out),
- * built in the worker for the active photo, one look at a time.
+ * built in the worker for the active photo, a few looks per round trip: the look on screen and your
+ * favourites first, the film samples (which need decoding) last. The tiles of the last few photos
+ * are kept, so going back to a photo shows its previews at once.
  */
 
-const TILE_EDGE = 160;
+const TILE_EDGE = 128;
+const BATCH = 6;
+const KEEP_PHOTOS = 4;
 
 interface PreviewState {
   /** Which photo (and whether its statistics were ready) the tiles were made for. */
@@ -23,12 +28,15 @@ interface PreviewState {
   urls: Record<string, string>;
   /** Look or sample id → the version of the look its tile shows (a changed look is redrawn). */
   versions: Record<string, string>;
+  /** Strength guard: looks that barely change your photo ('subtle') or wash it out ('strong'). */
+  notes: Record<string, 'subtle' | 'strong'>;
 }
 
-export const usePreviews = create<PreviewState>(() => ({ key: null, urls: {}, versions: {} }));
+export const usePreviews = create<PreviewState>(() => ({ key: null, urls: {}, versions: {}, notes: {} }));
 
 /** The preview tile for a look or sample on the active photo, once it's ready. */
 export const useLookPreview = (id: string) => usePreviews((s) => s.urls[id]);
+export const useLookNote = (id: string) => usePreviews((s) => s.notes[id]);
 
 // Sample analyses are made once per session (the samples never change).
 const sampleAnalyses = new Map<string, Promise<LookAnalysis>>();
@@ -74,7 +82,25 @@ function itemsFor(looks: Look[]): Item[] {
     analysis: () => presetAnalysis(p.id),
     params: async () => defaultParamsFor(await presetAnalysis(p.id)),
   }));
-  return [...saved, ...presets, ...samples];
+  // The look on screen and your favourites first; then saved looks and presets; the samples last.
+  const ref = useStore.getState().reference;
+  const current = ref ? (ref.lookId ?? ref.id) : null;
+  const favs = useFavourites.getState().keys;
+  const rank = (i: Item) => (i.id === current ? 0 : favs.includes(i.id) ? 1 : 2);
+  return [...saved, ...presets, ...samples].map((item, order) => ({ item, order })).sort((a, b) => rank(a.item) - rank(b.item) || a.order - b.order).map((x) => x.item);
+}
+
+/** Fetch every preset's analysis at once (small JSON files), instead of one by one between tiles. */
+function prefetchPresets() {
+  for (const p of PRESETS) void presetAnalysis(p.id).catch(() => {});
+}
+
+/** Tiles of recent photos, so switching back is instant. */
+const recent = new Map<string, Pick<PreviewState, 'urls' | 'versions' | 'notes'>>();
+function remember(key: string, s: Pick<PreviewState, 'urls' | 'versions' | 'notes'>) {
+  recent.delete(key);
+  recent.set(key, s);
+  while (recent.size > KEEP_PHOTOS) recent.delete(recent.keys().next().value!);
 }
 
 let generation = 0;
@@ -90,6 +116,32 @@ function whenIdle(): Promise<void> {
 const lookVersion = (l: Look) => `${l.analysis ? 'a' : 'c'}:${l.analysis?.regions ? 'r' : ''}:${JSON.stringify(l.defaults)}`;
 const looksSig = (looks: Look[]) => looks.map((l) => `${l.id}=${lookVersion(l)}`).join(',');
 
+/** Mean luma and its spread (0–255) of an RGBA tile. */
+function tileStats(d: Uint8ClampedArray) {
+  let s = 0, s2 = 0;
+  const n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    s += y;
+    s2 += y * y;
+  }
+  const mean = s / n;
+  return { mean, sd: Math.sqrt(Math.max(0, s2 / n - mean * mean)) };
+}
+
+/**
+ * How a look treats this photo: 'subtle' when the tile barely differs from the photo, 'strong' when it
+ * lifts and flattens it so much that the photo looks washed out at the usual strength.
+ */
+function judge(a: { mean: number; sd: number }, b: { mean: number; sd: number }, before: Uint8ClampedArray, after: Uint8ClampedArray): 'subtle' | 'strong' | null {
+  let diff = 0;
+  for (let i = 0; i < before.length; i++) if (i % 4 !== 3) diff += Math.abs(before[i] - after[i]);
+  diff /= (before.length / 4) * 3;
+  if (diff < 4) return 'subtle';
+  if (b.mean - a.mean > 28 && b.sd < a.sd * 0.75) return 'strong';
+  return null;
+}
+
 function toDataUrl(data: Uint8ClampedArray, width: number, height: number): string {
   const c = document.createElement('canvas');
   c.width = width;
@@ -101,28 +153,55 @@ function toDataUrl(data: Uint8ClampedArray, width: number, height: number): stri
 async function build(photo: Photo, looks: Look[], key: string) {
   const gen = ++generation;
   const stale = () => gen !== generation;
+  prefetchPresets();
   const px = pixelsOf(photo.preview, TILE_EDGE);
   const source = photo.source ? { stats: photo.source.stats, sample: photo.source.sample } : null;
   const prev = usePreviews.getState();
-  const same = prev.key === key;
-  usePreviews.setState({ key, urls: same ? prev.urls : {}, versions: same ? prev.versions : {} });
-  for (const item of itemsFor(looks)) {
+  const kept = prev.key === key ? prev : recent.get(key);
+  usePreviews.setState({ key, urls: kept?.urls ?? {}, versions: kept?.versions ?? {}, notes: kept?.notes ?? {} });
+  const before = tileStats(px.data);
+  const todo = itemsFor(looks).filter((item) => !(kept?.urls[item.id] && kept.versions[item.id] === item.version));
+  for (let i = 0; i < todo.length; i += BATCH) {
     if (stale()) return;
-    if (same && prev.urls[item.id] && prev.versions[item.id] === item.version) continue;
     await whenIdle();
     if (stale()) return;
+    const batch = todo.slice(i, i + BATCH);
     try {
-      const analysis = item.look ? item.look.analysis : await item.analysis?.();
-      const params = await item.params();
-      const look = analysis ? { analysis } : { lut: item.look?.lut };
+      const jobs = await Promise.all(
+        batch.map(async (item) => {
+          try {
+            const analysis = item.look ? item.look.analysis : await item.analysis?.();
+            const params = await item.params();
+            return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut }), params: { ...params, intensity: params.intensity || 75 } } };
+          } catch (e) {
+            console.warn('Look preview:', item.id, e);
+            return null;
+          }
+        }),
+      );
+      const ready = jobs.filter((j): j is NonNullable<typeof j> => !!j);
+      if (stale() || !ready.length) continue;
       // Copy: the worker takes ownership of what it's sent.
       const img = { data: new Uint8ClampedArray(px.data), width: px.width, height: px.height };
-      const out = await engine().previewTile(look, source, { ...params, intensity: params.intensity || 75 }, img);
+      const outs = await engine().previewTiles(ready.map((r) => r.job), source, img);
       if (stale()) return;
-      const url = toDataUrl(out, px.width, px.height);
-      usePreviews.setState((s) => (s.key === key ? { urls: { ...s.urls, [item.id]: url }, versions: { ...s.versions, [item.id]: item.version } } : s));
+      usePreviews.setState((s) => {
+        if (s.key !== key) return s;
+        const urls = { ...s.urls }, versions = { ...s.versions }, notes = { ...s.notes };
+        ready.forEach(({ item }, k) => {
+          const out = outs[k];
+          if (!out) return;
+          urls[item.id] = toDataUrl(out, px.width, px.height);
+          versions[item.id] = item.version;
+          const note = judge(before, tileStats(out), px.data, out);
+          if (note) notes[item.id] = note;
+          else delete notes[item.id];
+        });
+        remember(key, { urls, versions, notes });
+        return { urls, versions, notes };
+      });
     } catch (e) {
-      console.warn('Look preview:', item.id, e);
+      console.warn('Look previews:', e);
     }
   }
 }
@@ -136,7 +215,7 @@ export function useLookPreviewsSync() {
   useEffect(() => {
     if (!photo) {
       generation++;
-      usePreviews.setState({ key: null, urls: {}, versions: {} });
+      usePreviews.setState({ key: null, urls: {}, versions: {}, notes: {} });
       return;
     }
     // Rebuild everything when the photo changes or its statistics arrive; otherwise only new or changed looks.

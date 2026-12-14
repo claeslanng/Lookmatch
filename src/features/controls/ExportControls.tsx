@@ -29,7 +29,7 @@ export function ExportPanel() {
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold tracking-wider text-white/45 uppercase">Export</h3>
+        <h3 className="text-[11px] font-semibold tracking-wider text-white/60 uppercase">Export</h3>
         <FormatPicker />
       </div>
       <button onClick={() => exportPhotos('active', fmt)} disabled={disabled} data-testid="export"
@@ -46,7 +46,7 @@ export function ExportPanel() {
   );
 }
 
-/** Mobile "Save" button: saves directly with one photo, asks with several. */
+/** Mobile Export button: saves the photo directly with one photo, asks with several. */
 export function SaveButton() {
   const exporting = useStore((s) => s.exporting);
   const n = useStore((s) => s.photos.length);
@@ -56,10 +56,10 @@ export function SaveButton() {
       onClick={() => (n > 1 ? set({ sheet: 'export' }) : exportPhotos('active', fmt))}
       disabled={!!exporting || !n}
       data-testid="save"
-      className="flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-black disabled:opacity-50"
+      className="flex h-11 items-center gap-1.5 rounded-full bg-white px-4 text-[14px] font-semibold text-black transition-transform active:scale-95 disabled:opacity-50"
     >
-      {exporting ? <Spinner /> : <IconShare width={18} height={18} />}
-      {exporting ? `${exporting.done}/${exporting.total}` : 'Save'}
+      {exporting ? <Spinner /> : <IconShare width={17} height={17} />}
+      {exporting ? `${exporting.done}/${exporting.total}` : 'Export'}
     </button>
   );
 }
@@ -76,7 +76,7 @@ export function ExportSheetBody() {
       <div className="flex justify-end"><FormatPicker /></div>
       <button onClick={() => go('active')} className="h-12 w-full rounded-xl bg-white font-semibold text-black">This photo</button>
       <button onClick={() => go('all')} className="h-12 w-full rounded-xl border border-white/20 font-medium">All {n} photos</button>
-      <p className="text-center text-[12px] text-white/45">Saved at full resolution. Use “Save Image” in the share sheet to add to Photos.</p>
+      <p className="text-center text-[12px] text-white/60">Full resolution. Choose “Save Image” in the share sheet to add it to Photos.</p>
     </div>
   );
 }

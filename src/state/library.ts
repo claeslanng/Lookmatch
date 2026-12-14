@@ -8,6 +8,7 @@ import { deliver } from '../io/export';
 import { fetchBlob, SAMPLE_PHOTOS } from '../samples';
 import { engine } from '../workers/engineClient';
 import { applyLook, invalidateLuts, refreshLut } from './actions';
+import { builtInFamily } from './catalog';
 import { get, set, toast } from './store';
 
 let uid = 0;
@@ -63,6 +64,7 @@ export async function saveCurrentLook(name?: string): Promise<Look | null> {
           summary: ref.analysis ? undefined : { palette: ref.palette, tags: ref.tags },
           lut,
           defaults: params,
+          ...(builtInFamily(ref.id) ? { family: builtInFamily(ref.id) } : {}),
         };
     await looksDb.put(look);
     void requestPersistence();

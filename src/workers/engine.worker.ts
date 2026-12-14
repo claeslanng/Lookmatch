@@ -31,22 +31,27 @@ const api = {
     return Comlink.transfer(res, [res.lut.data.buffer]);
   },
   /**
-   * A small preview of one look on one photo (colour grade only), for the look picker.
-   * Uses the adaptive build when the look has an analysis and the photo's statistics are ready.
+   * Small previews of several looks on one photo (colour grade only), for the look picker: one round
+   * trip per batch, so the picker fills quickly. Uses the adaptive build when the look has an analysis
+   * and the photo's statistics are ready. A look that fails gives null.
    */
-  previewTile(
-    look: { analysis?: LookAnalysis; lut?: LutData },
+  previewTiles(
+    jobs: { analysis?: LookAnalysis; lut?: LutData; params: LookParams }[],
     source: { stats: LookAnalysis['stats']; sample?: Float32Array } | null,
-    params: LookParams,
     img: RGBAImage,
-  ): Uint8ClampedArray {
-    let lut: LutData | undefined = look.lut;
-    if (look.analysis) {
-      lut = params.adaptive && source ? buildAdaptiveLut(look.analysis, source, params, 'fast').lut : buildPortableLut(look.analysis, params, 'fast');
-    }
-    if (!lut) throw new Error('Look has no analysis or LUT');
-    const out = applyLutRGBA(lut, img.data, params.intensity / 100);
-    return Comlink.transfer(out, [out.buffer]);
+  ): (Uint8ClampedArray | null)[] {
+    const out = jobs.map((job) => {
+      try {
+        let lut: LutData | undefined = job.lut;
+        if (job.analysis) {
+          lut = job.params.adaptive && source ? buildAdaptiveLut(job.analysis, source, job.params, 'fast').lut : buildPortableLut(job.analysis, job.params, 'fast');
+        }
+        return lut ? applyLutRGBA(lut, img.data, job.params.intensity / 100) : null;
+      } catch {
+        return null;
+      }
+    });
+    return Comlink.transfer(out, out.filter((o): o is Uint8ClampedArray => !!o).map((o) => o.buffer));
   },
 };
 

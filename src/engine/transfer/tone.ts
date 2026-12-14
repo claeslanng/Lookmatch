@@ -41,6 +41,9 @@ export function autoExposure(src: LabStats, ref: LabStats): number {
  * The result is blended with a Reinhard mapping, slope-limited (so noise is never amplified
  * more than maxSlope×, and tones never collapse), and smoothed.
  */
+/** The most a look may lift pure black (L*), however faded the reference. */
+export const MAX_FADE = 16;
+
 export function buildToneCurve(src: LabStats, ref: LabStats, opts: ToneOptions): ToneCurve {
   const histWeight = opts.histWeight ?? 0.8;
   const minSlope = opts.minSlope ?? 0.15;
@@ -100,6 +103,14 @@ export function buildToneCurve(src: LabStats, ref: LabStats, opts: ToneOptions):
     table[i] = table[i + 1] - s * step;
   }
   const smoothed = gaussianSmooth1D(table, 2.5);
+  // A faded reference lifts black, but never past MAX_FADE: beyond that a photo stops looking
+  // faded and starts looking milky. The excess is eased out towards the mid-tones, which only
+  // steepens the curve there, so it stays monotonic.
+  const lift = smoothed[0] - MAX_FADE;
+  if (lift > 0) {
+    const end = Math.max(1, Math.round(CURVE_SAMPLES * 0.6));
+    for (let i = 0; i < end; i++) smoothed[i] -= lift * (1 - i / end) ** 1.5;
+  }
   for (let i = 0; i < CURVE_SAMPLES; i++) smoothed[i] = clamp(smoothed[i], 0, 100);
   return { table: smoothed, exposure: e, gamma };
 }

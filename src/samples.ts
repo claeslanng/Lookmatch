@@ -7,7 +7,7 @@ export const SAMPLE_REFS: readonly { id: string; name: string; url: string; fami
   { id: 'sample-warm-film', name: 'Warm film', url: `${base}samples/ref-warm-film.jpg`, family: 'warm' },
   { id: 'sample-cool-cinematic', name: 'Cool cinematic', url: `${base}samples/ref-cool-cinematic.jpg`, family: 'moody' },
   { id: 'sample-faded-pastel', name: 'Faded pastel', url: `${base}samples/ref-faded-pastel.jpg`, family: 'soft' },
-  { id: 'sample-bw-contrast', name: 'High-contrast B&W', url: `${base}samples/ref-bw-contrast.jpg`, family: 'mono' },
+  { id: 'sample-bw-contrast', name: 'Bold B&W', url: `${base}samples/ref-bw-contrast.jpg`, family: 'mono' },
   { id: 'sample-ember', name: 'Ember', url: `${base}samples/ref-ember.jpg`, family: 'warm' },
   { id: 'sample-evergreen', name: 'Evergreen', url: `${base}samples/ref-evergreen.jpg`, family: 'nature' },
   { id: 'sample-teal-night', name: 'Teal night', url: `${base}samples/ref-teal-night.jpg`, family: 'moody' },
