@@ -18,6 +18,8 @@ import { activePhoto, useStore, type Photo } from './store';
  */
 
 const TILE_EDGE = 128;
+/** Sharper tiles for the Looks tab's gallery, made only while that tab is open. */
+const HQ_EDGE = 480;
 const BATCH = 6;
 const KEEP_PHOTOS = 4;
 
@@ -36,6 +38,13 @@ export const usePreviews = create<PreviewState>(() => ({ key: null, urls: {}, ve
 
 /** The preview tile for a look or sample on the active photo, once it's ready. */
 export const useLookPreview = (id: string) => usePreviews((s) => s.urls[id]);
+/** The sharper gallery version (Looks tab), falling back to the small tile until it's made. */
+export const usePreviewsHQ = create<Pick<PreviewState, 'key' | 'urls' | 'versions'>>(() => ({ key: null, urls: {}, versions: {} }));
+export const useLookPreviewHQ = (id: string) => {
+  const hq = usePreviewsHQ((s) => s.urls[id]);
+  const small = useLookPreview(id);
+  return hq ?? small;
+};
 export const useLookNote = (id: string) => usePreviews((s) => s.notes[id]);
 
 // Sample analyses are made once per session (the samples never change).
@@ -104,6 +113,9 @@ function remember(key: string, s: Pick<PreviewState, 'urls' | 'versions' | 'note
 }
 
 let generation = 0;
+let hqGeneration = 0;
+/** The small tiles go first; the sharper gallery waits for them. */
+let smallDone: Promise<void> = Promise.resolve();
 
 /** Previews share the worker with the on-screen look: let that go first, then make one tile at a time. */
 function whenIdle(): Promise<void> {
@@ -151,6 +163,12 @@ function toDataUrl(data: Uint8ClampedArray, width: number, height: number): stri
 }
 
 async function build(photo: Photo, looks: Look[], key: string) {
+  const run = buildSmall(photo, looks, key);
+  smallDone = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+async function buildSmall(photo: Photo, looks: Look[], key: string) {
   const gen = ++generation;
   const stale = () => gen !== generation;
   prefetchPresets();
@@ -204,6 +222,72 @@ async function build(photo: Photo, looks: Look[], key: string) {
       console.warn('Look previews:', e);
     }
   }
+}
+
+/** Sharper tiles for the gallery: same looks, bigger image, no strength notes. */
+async function buildHQ(photo: Photo, looks: Look[], key: string) {
+  const gen = ++hqGeneration;
+  const stale = () => gen !== hqGeneration;
+  await smallDone;
+  if (stale()) return;
+  const px = pixelsOf(photo.preview, HQ_EDGE);
+  const source = photo.source ? { stats: photo.source.stats, sample: photo.source.sample } : null;
+  const prev = usePreviewsHQ.getState();
+  const kept = prev.key === key ? prev : null;
+  usePreviewsHQ.setState({ key, urls: kept?.urls ?? {}, versions: kept?.versions ?? {} });
+  const todo = itemsFor(looks).filter((item) => !(kept?.urls[item.id] && kept.versions[item.id] === item.version));
+  const step = 3;
+  for (let i = 0; i < todo.length; i += step) {
+    if (stale()) return;
+    await whenIdle();
+    if (stale()) return;
+    const batch = todo.slice(i, i + step);
+    try {
+      const jobs = (await Promise.all(batch.map(async (item) => {
+        try {
+          const analysis = item.look ? item.look.analysis : await item.analysis?.();
+          const params = await item.params();
+          return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut }), params: { ...params, intensity: params.intensity || 75 } } };
+        } catch {
+          return null;
+        }
+      }))).filter((j): j is NonNullable<typeof j> => !!j);
+      if (stale() || !jobs.length) continue;
+      const img = { data: new Uint8ClampedArray(px.data), width: px.width, height: px.height };
+      const outs = await engine().previewTiles(jobs.map((r) => r.job), source, img);
+      if (stale()) return;
+      usePreviewsHQ.setState((s) => {
+        if (s.key !== key) return s;
+        const urls = { ...s.urls }, versions = { ...s.versions };
+        jobs.forEach(({ item }, k) => {
+          const out = outs[k];
+          if (!out) return;
+          urls[item.id] = toDataUrl(out, px.width, px.height);
+          versions[item.id] = item.version;
+        });
+        return { urls, versions };
+      });
+    } catch (e) {
+      console.warn('Gallery previews:', e);
+    }
+  }
+}
+
+/** Make the sharper gallery tiles while the Looks tab is open. Mount it in that tab. */
+export function useGalleryPreviewsSync() {
+  const photo = useStore((s) => activePhoto(s));
+  const hasSource = !!photo?.source;
+  const looks = useStore((s) => s.looks);
+  const sig = looksSig(looks);
+  useEffect(() => {
+    if (!photo) {
+      hqGeneration++;
+      usePreviewsHQ.setState({ key: null, urls: {}, versions: {} });
+      return;
+    }
+    void buildHQ(photo, looks, `${photo.id}|${hasSource ? 'adaptive' : 'portable'}`);
+    return () => { hqGeneration++; };
+  }, [photo?.id, hasSource, sig]);
 }
 
 /** Keep the preview tiles in step with the active photo and the saved looks. Mount once where the picker is. */

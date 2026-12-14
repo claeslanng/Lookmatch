@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FAMILIES, type FamilyId } from '../../engine/families';
 import { applyItem, groupLabel, groupOf, GROUPS, isCurrent, useCatalog, type CatalogItem } from '../../state/catalog';
-import { useLookNote, useLookPreview } from '../../state/previews';
+import { useLookNote, useLookPreview, useLookPreviewHQ } from '../../state/previews';
 import { toggleFavourite, useFavourites, useIsFavourite } from '../../state/favourites';
 import { useStore } from '../../state/store';
 import { IconPlus, IconSearch, IconStar } from '../../ui/icons';
@@ -56,8 +56,10 @@ export function FavouriteStar({ item, always, size = 'md' }: { item: CatalogItem
 }
 
 /** One look: its preview on your photo (or a picture of it on our sample photo until that's ready), its full name and its star. */
-export function LookTile({ item, testId, size = 'md', onPicked }: { item: CatalogItem; testId: string; size?: 'md' | 'grid'; onPicked?: () => void }) {
-  const preview = useLookPreview(item.key);
+export function LookTile({ item, testId, size = 'md', onPicked, sharp }: { item: CatalogItem; testId: string; size?: 'md' | 'grid'; onPicked?: () => void; sharp?: boolean }) {
+  const small = useLookPreview(item.key);
+  const hq = useLookPreviewHQ(item.key);
+  const preview = sharp ? hq : small;
   const note = useLookNote(item.key);
   const selected = useStore((s) => isCurrent(item, s.reference));
   const fallback: ReactNode = item.look ? <LookThumb look={item.look} className="size-full" /> : <img src={item.thumb} alt="" loading="lazy" className="size-full object-cover" />;

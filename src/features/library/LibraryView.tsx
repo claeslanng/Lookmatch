@@ -7,7 +7,7 @@ import { familyLabel } from '../../engine/families';
 import { familyOfLook } from '../match/LookPicker';
 import { BUILT_IN, groupOf, GROUPS, useCatalog } from '../../state/catalog';
 import { useFavourites } from '../../state/favourites';
-import { useLookPreview } from '../../state/previews';
+import { useGalleryPreviewsSync, useLookPreviewHQ } from '../../state/previews';
 import { pickFiles } from '../../io/pick';
 import { setReference } from '../../state/actions';
 import { LookTile } from '../match/LookPicker';
@@ -28,7 +28,7 @@ function FavouritesSection() {
     <section className="space-y-2" data-testid="library-favourites">
       <h2 className="text-[11px] font-semibold tracking-wider text-white/55 uppercase">Favourites</h2>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-        {starred.map((i) => <LookTile key={i.key} item={i} size="grid" testId={`library-fav-${i.key}`} onPicked={() => set({ mode: 'match' })} />)}
+        {starred.map((i) => <LookTile key={i.key} item={i} size="grid" sharp testId={`library-fav-${i.key}`} onPicked={() => set({ mode: 'match' })} />)}
       </div>
     </section>
   );
@@ -113,7 +113,7 @@ function LookRow({ look, handle, dragging, active, index, editing }: { look: Loo
 function LookCard({ look, active, index }: { look: Look; active: boolean; index: number }) {
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const preview = useLookPreview(look.id);
+  const preview = useLookPreviewHQ(look.id);
   const family = familyOfLook(look);
   return (
     <div className={`relative overflow-hidden rounded-2xl border bg-panel ${active ? 'border-accent/70' : 'border-white/8'}`} data-testid="look-row" data-look-id={look.id}>
@@ -154,6 +154,7 @@ const copyLook = async () => {
 };
 
 export function LibraryView() {
+  useGalleryPreviewsSync();
   const looks = useStore((s) => s.looks);
   const loaded = useStore((s) => s.looksLoaded);
   const activeLookId = useStore((s) => s.reference?.lookId);
@@ -216,7 +217,7 @@ export function LibraryView() {
                   <h2 className="text-[11px] font-semibold tracking-wider text-white/55 uppercase">{sec.label}</h2>
                   <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
                     {BUILT_IN.filter((i) => groupOf(i) === sec.id).map((i) => (
-                      <LookTile key={i.key} item={i} size="grid" testId={`library-${i.key}`} onPicked={() => set({ mode: 'match' })} />
+                      <LookTile key={i.key} item={i} size="grid" sharp testId={`library-${i.key}`} onPicked={() => set({ mode: 'match' })} />
                     ))}
                   </div>
                 </section>
