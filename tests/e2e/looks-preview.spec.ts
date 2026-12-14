@@ -120,3 +120,15 @@ test('every built-in look starts at 75% strength', async ({ page }) => {
   await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-noir');
   expect(await page.evaluate(() => window.__store.getState().params.intensity)).toBe(75);
 });
+
+test('the Looks tab shows sharper examples than the editor strip', async ({ page }) => {
+  await loadSample(page, 'sample-warm-film', 'portrait');
+  await page.getByRole('button', { name: 'Looks' }).last().click();
+  await page.getByText(/Built-in/).first().click();
+  const tile = page.getByTestId('library-preset-orange-teal').locator('img');
+  await expect.poll(async () => tile.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 30000 }).toBeGreaterThan(200);
+  // The editor's strip keeps its small, fast tiles.
+  await page.getByRole('button', { name: 'Edit' }).last().click();
+  const small = page.getByTestId('look-strip').locator('[data-preview=ready] img').first();
+  expect(await small.evaluate((img: HTMLImageElement) => Math.max(img.naturalWidth, img.naturalHeight))).toBeLessThanOrEqual(128);
+});
