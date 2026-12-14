@@ -4,7 +4,7 @@ Copy the look of any image (a film still, a post, a painting, a screenshot) onto
 your live camera. Everything runs on your device: no uploads, no accounts, and it works offline once
 installed. How it works: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-**Try it:** [lookmatch-seven.vercel.app](https://lookmatch-seven.vercel.app) (open it in Safari on iPhone and
+**Try it:** [lookmatch-seven.vercel.app](https://lookmatch-seven.vercel.app) (open it in any browser on your smartphone and
 add it to the Home Screen to use it as an app).
 
 - **Edit**: pick your photo, try every look on it, adjust, export at full resolution (or a batch)
