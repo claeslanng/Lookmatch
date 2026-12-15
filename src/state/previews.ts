@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { defaultParamsFor } from '../engine/look';
-import type { Look, LookAnalysis, LookParams } from '../engine/types';
+import type { Look, LookAnalysis, LookParams, LutData } from '../engine/types';
 import { decodeImage, pixelsOf } from '../io/decode';
 import { fetchBlob, SAMPLE_REFS } from '../samples';
-import { loadPresetAnalysis, PRESETS } from '../presets';
+import { loadPresetAnalysis, presetLut, PRESETS } from '../presets';
 import { engine } from '../workers/engineClient';
 import { useFavourites } from './favourites';
 import { activePhoto, useStore, type Photo } from './store';
@@ -75,7 +75,7 @@ function presetAnalysis(id: string): Promise<LookAnalysis> {
   return p;
 }
 
-type Item = { id: string; version: string; analysis?: () => Promise<LookAnalysis | undefined>; look?: Look; params: () => Promise<LookParams> };
+type Item = { id: string; version: string; analysis?: () => Promise<LookAnalysis | undefined>; look?: Look; lut?: () => LutData; params: () => Promise<LookParams> };
 
 function itemsFor(looks: Look[]): Item[] {
   const saved: Item[] = looks.map((l) => ({ id: l.id, version: lookVersion(l), look: l, params: async () => l.defaults }));
@@ -85,12 +85,11 @@ function itemsFor(looks: Look[]): Item[] {
     analysis: () => sampleAnalysis(s.url),
     params: async () => defaultParamsFor(await sampleAnalysis(s.url)),
   }));
-  const presets: Item[] = PRESETS.map((p) => ({
-    id: `preset-${p.id}`,
-    version: 'preset',
-    analysis: () => presetAnalysis(p.id),
-    params: async () => defaultParamsFor(await presetAnalysis(p.id)),
-  }));
+  const presets: Item[] = PRESETS.map((p): Item =>
+    p.recipe
+      ? { id: `preset-${p.id}`, version: 'preset', lut: () => presetLut(p), params: async () => ({ ...defaultParamsFor(undefined), adaptive: false }) }
+      : { id: `preset-${p.id}`, version: 'preset', analysis: () => presetAnalysis(p.id), params: async () => defaultParamsFor(await presetAnalysis(p.id)) },
+  );
   // The look on screen and your favourites first; then saved looks and presets; the samples last.
   const ref = useStore.getState().reference;
   const current = ref ? (ref.lookId ?? ref.id) : null;
@@ -101,7 +100,7 @@ function itemsFor(looks: Look[]): Item[] {
 
 /** Fetch every preset's analysis at once (small JSON files), instead of one by one between tiles. */
 function prefetchPresets() {
-  for (const p of PRESETS) void presetAnalysis(p.id).catch(() => {});
+  for (const p of PRESETS) if (!p.recipe) void presetAnalysis(p.id).catch(() => {});
 }
 
 /** Tiles of recent photos, so switching back is instant. */
@@ -190,7 +189,7 @@ async function buildSmall(photo: Photo, looks: Look[], key: string) {
           try {
             const analysis = item.look ? item.look.analysis : await item.analysis?.();
             const params = await item.params();
-            return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut }), params: { ...params, intensity: params.intensity || 75 } } };
+            return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut ?? item.lut?.() }), params: { ...params, intensity: params.intensity || 75 } } };
           } catch (e) {
             console.warn('Look preview:', item.id, e);
             return null;
@@ -247,7 +246,7 @@ async function buildHQ(photo: Photo, looks: Look[], key: string) {
         try {
           const analysis = item.look ? item.look.analysis : await item.analysis?.();
           const params = await item.params();
-          return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut }), params: { ...params, intensity: params.intensity || 75 } } };
+          return { item, job: { ...(analysis ? { analysis } : { lut: item.look?.lut ?? item.lut?.() }), params: { ...params, intensity: params.intensity || 75 } } };
         } catch {
           return null;
         }

@@ -1,5 +1,7 @@
 import type { FamilyId } from './engine/families';
-import type { LookAnalysis } from './engine/types';
+import { buildRecipeLut, type Recipe } from './engine/recipe';
+import type { LookAnalysis, LutData } from './engine/types';
+import { RECIPES } from './recipes';
 
 const base = import.meta.env.BASE_URL;
 
@@ -13,7 +15,11 @@ export interface Preset {
   family: FamilyId;
   /** Photographer of the Unsplash photo the look was taken from. Only the look ships, not the photo. Classics have none: they're our own grades. */
   credit?: string;
+  /** A fixed grade written as a recipe (src/recipes.ts), used as a LUT as-is instead of matched to your photo. */
+  recipe?: Recipe;
 }
+
+const subtle = (id: string, name: string): Preset => ({ id, name, family: 'classic', category: 'classic', recipe: RECIPES[id] });
 
 /**
  * Built-in looks, extracted from Unsplash photos (Unsplash License), plus the Classics, our own grades. Each preset ships only the colour
@@ -62,6 +68,16 @@ export const PRESETS: Preset[] = [
   { id: 'harbour-dusk', name: 'Harbour Dusk', family: 'soft', category: 'city', credit: 'Sam Wermut' },
   { id: 'golden-hour', name: 'Golden Hour', family: 'warm', category: 'city', credit: 'Lerone Pieters' },
   { id: 'red-night', name: 'Red Night', family: 'night', category: 'city', credit: 'Marc-Olivier Jodoin' },
+  // Subtle looks: soft film grades on the recipe behind the Subtle Classic LUT (src/recipes.ts). Fixed
+  // grades, so a dark webcam frame is never stretched to match a reference: kind to low-light noise.
+  subtle('quiet-teal', 'Quiet Teal'),
+  subtle('low-light', 'Low Light'),
+  subtle('warm-matte', 'Warm Matte'),
+  subtle('soft-gold', 'Soft Gold'),
+  subtle('fern-fade', 'Fern Fade'),
+  subtle('rose-fade', 'Rose Fade'),
+  subtle('cold-morning', 'Cold Morning'),
+  subtle('quiet-mono', 'Quiet Mono'),
   // Classics: well-known grading styles, graded by hand on our own sample photos (scripts/make-classics.ts).
   { id: 'orange-teal', name: 'Orange & Teal', family: 'classic', category: 'classic' },
   { id: 'muted-cinematic', name: 'Muted Cinematic', family: 'classic', category: 'classic' },
@@ -101,6 +117,15 @@ function decode(o: unknown): unknown {
     return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, decode(v)]));
   }
   return o;
+}
+
+const recipeLuts = new Map<string, LutData>();
+/** The LUT of a recipe preset, built on first use (a few milliseconds). */
+export function presetLut(p: Preset): LutData {
+  if (!p.recipe) throw new Error(`${p.name} is not a recipe look`);
+  let lut = recipeLuts.get(p.id);
+  if (!lut) recipeLuts.set(p.id, (lut = buildRecipeLut(p.recipe)));
+  return lut;
 }
 
 export async function loadPresetAnalysis(p: Preset): Promise<LookAnalysis> {

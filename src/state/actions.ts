@@ -3,7 +3,7 @@ import type { RenderParams } from '../gl/Renderer';
 import { decodeImage, fitSize, pixelsOf, resizeBitmap, thumbnailBlob } from '../io/decode';
 import { deliver, encodePixels, exportName, type ExportFormat } from '../io/export';
 import { fetchBlob } from '../samples';
-import { loadPresetAnalysis, presetThumb, type Preset } from '../presets';
+import { loadPresetAnalysis, presetLut, presetThumb, type Preset } from '../presets';
 import { engine } from '../workers/engineClient';
 import { getRenderer } from './rendererRegistry';
 import { activePhoto, get, set, toast, type Photo } from './store';
@@ -66,6 +66,18 @@ export async function setReferenceFromUrl(url: string, name: string, id?: string
 export async function applyPreset(p: Preset) {
   set({ referenceBusy: true });
   try {
+    if (p.recipe) {
+      const blob = await fetchBlob(presetThumb(p));
+      releaseReference();
+      lutCache.clear();
+      const keep = get().params;
+      set({
+        reference: { id: `preset-${p.id}`, name: p.name, url: URL.createObjectURL(blob), blob, fixedLut: presetLut(p), palette: [], tags: [], grainSize: 0.3, regionState: 'none' },
+        params: { ...defaultParamsFor(undefined), adaptive: false, intensity: keep.intensity, skinProtect: keep.skinProtect, skinStrength: keep.skinStrength, regions: keep.regions },
+      });
+      void refreshLut();
+      return;
+    }
     const [analysis, blob] = await Promise.all([loadPresetAnalysis(p), fetchBlob(presetThumb(p))]);
     releaseReference();
     lutCache.clear();

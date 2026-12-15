@@ -12,7 +12,7 @@ add it to the Home Screen to use it as an app).
 - **Looks**: your saved looks, favourites and every built-in look, with `.cube` LUT export and import for
   Lightroom, Premiere, Resolve and Final Cut
 
-On a phone the three tabs sit in a bottom bar. Every look (your own, about 60 built-in presets and the
+On a phone the three tabs sit in a bottom bar. Every look (your own, about 70 built-in presets and the
 sample looks) is in one picker, previewed on your own photo and sorted into categories: Classics, Warm,
 Cool & moody, Night & neon, Nature, Soft & bright and Black & white. Star a look to keep it at the front.
 A new photo starts with the look you used last, and every built-in look starts at 75% strength.
