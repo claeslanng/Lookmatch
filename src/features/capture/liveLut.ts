@@ -14,7 +14,8 @@ const MIN_PERSON = 0.03;
  * a dark corner re-balances smoothly instead of popping.
  */
 export class LiveLut {
-  /** The LUT the camera is heading to; shots use this one so they match what you see. */
+  /** The LUT the camera is heading to (the HD photo falls back to it). Live shots use whatever
+   *  the renderer is showing, mid-fade included. */
   target: LutData = identityLut(33);
   /** Smart regions: the background LUT the camera is heading to (null = whole-frame look). */
   bgTarget: LutData | null = null;

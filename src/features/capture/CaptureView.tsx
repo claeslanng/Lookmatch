@@ -3,6 +3,7 @@ import { Renderer } from '../../gl/Renderer';
 import { deliver, isTouchDevice } from '../../io/export';
 import { ACCEPT } from '../../io/decode';
 import { renderParams } from '../../state/actions';
+import type { LookParams } from '../../engine/types';
 import { applyItem, defaultItem, isCurrent, useCatalog, type CatalogItem } from '../../state/catalog';
 import { get, set, toast, useStore } from '../../state/store';
 import { Slider } from '../../ui/Slider';
@@ -10,13 +11,19 @@ import { IconFlip, IconLayers, Spinner, IconCamera } from '../../ui/icons';
 import { ABButton } from '../controls/CompareButtons';
 import { LookThumb } from '../library/LookThumb';
 import { Camera, cameraWasAllowed, type CameraState } from './camera';
-import { LiveLut, wantsRegions } from './liveLut';
-import { LiveMask } from './liveMask';
+import { LiveLut } from './liveLut';
 import { gradeNativePhoto, nativeOriginal, shootLive, shootOriginal, type Shot } from './shoot';
 
 const PREF = 'lookmatch.capture';
 type Prefs = { grid: boolean; saveOriginal: boolean };
 const loadPrefs = (): Prefs => ({ grid: false, saveOriginal: false, ...JSON.parse(localStorage.getItem(PREF) ?? '{}') });
+
+/**
+ * Smart regions (a separate look for the person and the background) are off in Capture. Live
+ * person detection lags a moving subject, which left a slow halo around you; the camera uses the
+ * whole-frame look instead, and so does the HD photo, so it matches the preview.
+ */
+export const cameraParams = (p: LookParams): LookParams => ({ ...p, regions: false });
 
 const e2e = typeof location !== 'undefined' && location.search.includes('e2e');
 
@@ -27,7 +34,6 @@ export function CaptureView() {
   const cam = useRef<Camera | null>(null);
   const renderer = useRef<Renderer | null>(null);
   const live = useRef<LiveLut | null>(null);
-  const liveMask = useRef<LiveMask | null>(null);
   const busyShooting = useRef(false);
   const [state, setState] = useState<CameraState>({ status: 'idle', facing: 'environment', canFocus: false, canSwitch: false });
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -68,10 +74,11 @@ export function CaptureView() {
     };
     try {
       const r = new Renderer(canvasRef.current!);
+      // Camera frames in dim light are noisy; clean the shadows before the look stretches them.
+      r.denoise = 1;
       renderer.current = r;
       live.current = new LiveLut(r);
-      liveMask.current = new LiveMask(r);
-      if (e2e) Object.assign(window, { __captureRenderer: r, __liveMask: liveMask.current });
+      if (e2e) Object.assign(window, { __captureRenderer: r });
     } catch (e) {
       setGlError(e instanceof Error ? e.message : String(e));
     }
@@ -85,7 +92,6 @@ export function CaptureView() {
       document.removeEventListener('visibilitychange', onVis);
       c.onChange = undefined;
       c.dispose();
-      liveMask.current?.dispose();
       set({ holding: false });
     };
   }, []);
@@ -117,8 +123,6 @@ export function CaptureView() {
         live.current?.tick(now);
         r.setSource(v, v.videoWidth, v.videoHeight);
         const s = get();
-        // Person detection only matters while the look is on screen.
-        liveMask.current?.frame(v, now, s.params.intensity > 0 && !s.bypass && !s.holding);
         // Intensity 0 shows the camera exactly as it is: no LUT, grain, vignette or glow.
         const original = s.bypass || s.holding || s.params.intensity === 0;
         r.render(renderParams(s.params, { content: [0, 0, 1, 1], split: null, seed: (now % 9973) / 9973, bypass: original }));
@@ -145,18 +149,15 @@ export function CaptureView() {
     const tick = () => {
       const s = get();
       const ref = s.reference;
-      const m = liveMask.current;
-      m?.setEnabled(wantsRegions(ref?.analysis, s.params));
-      void live.current?.update(cam.current!.video, ref ? { id: ref.id, analysis: ref.analysis, fixedLut: ref.fixedLut } : null, s.params, m?.current ?? null);
+      void live.current?.update(cam.current!.video, ref ? { id: ref.id, analysis: ref.analysis, fixedLut: ref.fixedLut } : null, cameraParams(s.params));
     };
     tick();
     const id = setInterval(tick, 900);
     return () => clearInterval(id);
-  }, [state.status, reference?.id, reference?.analysis?.regions, params.adaptive, params.skinProtect, params.skinStrength, params.exposureMatch, params.regions]);
+  }, [state.status, reference?.id, reference?.analysis?.regions, params.adaptive, params.skinProtect, params.skinStrength, params.exposureMatch]);
 
   useEffect(() => {
     live.current?.reset();
-    liveMask.current?.clear();
   }, [state.facing]);
 
   // Canvas fit: whole frame visible (like the phone's camera), at device pixels.
@@ -194,12 +195,11 @@ export function CaptureView() {
     setFlash((n) => n + 1);
     try {
       const s = get();
-      // Shutter saves what you see: the look, or the untouched camera image at intensity 0 or when B is showing.
-      const mask = liveMask.current?.current;
-      const regions = l.bgTarget && mask ? { background: l.bgTarget, mask } : null;
+      // Shutter saves what you see: the look as the preview grades it right now, or the untouched
+      // camera image at intensity 0 or when B is showing.
       const shot = s.bypass || s.params.intensity === 0
-        ? await shootOriginal(c.video, c.track)
-        : await shootLive(r, c.video, c.track, l.target, renderParams(s.params, { bypass: false }), prefs.saveOriginal, regions);
+        ? await shootOriginal(c.video)
+        : await shootLive(r, c.video, renderParams(s.params, { bypass: false }), prefs.saveOriginal);
       await afterShot(shot);
     } catch (e) {
       toast(`Couldn't take the photo: ${e instanceof Error ? e.message : String(e)}`);

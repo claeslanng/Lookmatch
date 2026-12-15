@@ -103,12 +103,12 @@ around a reference are ignored when it's analysed, and bars in your own photos a
 - pick any look from the carousel (or swipe the picture to change look), and set the strength over the camera view
 - the look keeps adapting to what the camera sees, about once a second, with a smooth cross-fade, so it
   stays balanced from daylight to a dark room (turn off **Adapt to my photo** in Edit for a fixed look)
-- **Smart regions** work live too: with a person in view, the background gets the reference's backdrop
-  while you stay lit. Segmentation runs as often as the device allows (every frame on a recent iPhone)
+- **Smart regions** are off in Camera: live person detection lagged behind a moving subject and left a
+  halo around them, so the camera (and its HD photo) uses the whole-frame look. Edit still has them
 - **A/B** shows the original instantly; press and hold the picture for a quick peek. The shutter saves what's
   showing (B saves the camera frame untouched: no vignette, grain or glow), and **Also save the original** (the layered-squares button) saves both
-- **Shutter**: on iPhone it saves the camera frame (about 1920×1440). Chrome on Android and desktop give the
-  camera's full photo resolution. **HI RES** opens the phone's own camera app instead: you get its
+- **Shutter**: saves exactly the frame you see, graded the same way (about 1920×1440 on a phone). In dim light the
+  camera's blotchy colour noise is cleaned from the shadows before the look is applied, in the preview and the shot alike. **HD** opens the phone's own camera app instead: you get its
   full-resolution photo (Night mode included), and the look is applied to it, adapted to that photo
 - tap to focus where the browser supports it (Chrome on Android); grid overlay; front/back switch
 - desktop: <kbd>Enter</kbd> takes a photo
@@ -150,11 +150,7 @@ vignette and glow are separate shader passes on top.*
 - **iPhone live shots** come from the video stream (about 1920×1440); use **HI RES** for full resolution.
   Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
 - **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
-- Frame rate in Camera depends on the device; it's built for 30 fps on a recent iPhone. Live Smart regions
-  run person detection in a background worker on a small copy of each frame, so the preview never waits for
-  it; on a slow device the silhouette updates less often but the picture stays smooth. Detection pauses while
-  Intensity is 0 or the original is showing. For comparing on a device: `?seg=gpu` tries MediaPipe's GPU
-  delegate, `?seg=main` runs detection on the UI thread (the old behaviour).
+- Frame rate in Camera depends on the device; it's built for 30 fps on a recent iPhone.
 
 ## Privacy
 

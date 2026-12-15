@@ -232,7 +232,7 @@ lookmatch/
 - **Shutter resolution and Chrome** (*Updated*). On iPhone every browser, Chrome included, runs on Apple's WebKit engine with the same camera API, so Chrome gives no extra resolution there. The live stream is capped at the camera track's maximum (about 4032×3024, sometimes 1920×1080), and Safari has no `ImageCapture.takePhoto()`. So the shutter has two paths:
   - **Live shot** (default): grabs the current frame at full track resolution, with the Look exactly as previewed.
   - **Hi-res shot**: opens the **native iPhone camera** (`<input type="file" accept="image/*" capture="environment">`). It returns the full-resolution still the Camera app produces (12 or 24 MP, HEIC or JPEG), and the Look is applied to it on export. You lose the live graded preview for that one shot, but get the camera's full sensor pipeline (night mode, Deep Fusion).
-  - On **Android Chrome and desktop Chrome**, `ImageCapture.takePhoto()` gives the camera's full still resolution directly; the shutter uses it when available. This is the one place where Chrome genuinely helps.
+  - The live shot never uses `ImageCapture.takePhoto()`, even where Chrome offers it. Many cameras take that still through a separate pipeline (its own exposure, white balance, tone curve and sometimes crop), while the live LUT is tuned to the video's statistics, so the saved photo drifted from the preview: darker, a different cast, crushed and noisy shadows in low light. The shutter renders the video frame on screen with the renderer's live state (LUT and mid-fade mix), so the shot is what you saw. For full resolution, use the Hi-res shot.
   - Beyond that, a native wrapper (Capacitor + AVFoundation) could reuse this codebase and reach 48 MP / ProRAW. It's out of scope for now.
 - **Tap to focus**: feature-detected through `track.getCapabilities()` (`focusMode`, `pointsOfInterest`). iOS Safari currently exposes neither, so the control hides itself there; it works on Android Chrome.
 - **Installing**: on iPhone, "Add to Home Screen" works from Safari and (since iOS 16.4) from Chrome's share menu too. The installed app runs in WebKit either way.
@@ -299,8 +299,8 @@ service worker on first use).
 - **Background LUT:** brought to the reference's backdrop-to-subject luminance ratio, relative to the
   graded person.
 - **Shader:** GRADE mixes the person and background LUTs by the RG8 mask (`uMask`, `uLutBg`).
-- **Capture:** `LiveMask` segments video frames on a time budget (every frame when it costs <12 ms),
-  smooths the mask over time, and uploads it; `LiveLut` builds and cross-fades both LUTs. Shots use
-  the same LUTs and mask; HI RES photos are segmented at still quality.
+- **Capture:** off. Live segmentation (a `LiveMask` that segmented video frames on a time budget and
+  smoothed the mask over time) lagged a moving subject and left a slow halo around them, so Capture
+  forces `regions: false` for the live look and the HD photo alike, and uses the single adaptive LUT.
 - Without a person in both images, or with *Smart regions* off, everything falls back to the single
   adaptive LUT.
