@@ -2,7 +2,7 @@
 
 Copy the look of any image (a film still, a post, a painting, a screenshot) onto your own photos and
 your live camera. Everything runs on your device: no uploads, no accounts, and it works offline once
-installed. How it works: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+installed. How it works: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). What changed: [`CHANGELOG.md`](CHANGELOG.md).
 
 **Try it:** [lookmatch-seven.vercel.app](https://lookmatch-seven.vercel.app) (open it in any browser on your smartphone and
 add it to the Home Screen to use it as an app).
@@ -16,6 +16,11 @@ On a phone the three tabs sit in a bottom bar. Every look (your own, about 70 bu
 sample looks) is in one picker, previewed on your own photo and sorted into categories: Classics, Warm,
 Cool & moody, Night & neon, Nature, Soft & bright and Black & white. Star a look to keep it at the front.
 A new photo starts with the look you used last, and every built-in look starts at 75% strength.
+
+At the front of Classics are eight **Subtle** looks (Quiet Teal, Low Light, Warm Matte, Soft Gold, Fern
+Fade, Rose Fade, Cold Morning and Quiet Mono): soft film grades with lifted blacks and gentle highlights.
+They're applied as a fixed grade, like an imported `.cube`, so a dark camera frame is never pushed
+brighter to match a reference.
 
 ## Run it locally
 
@@ -117,9 +122,11 @@ The **Looks** tab is your library:
 
 - tap a look to open it in Edit, with its saved settings; favourites are listed first
 - looks you copy from an image or import are saved under **Mine**, and can be deleted again
-- tap **Edit** to reorder or delete; rename, delete (with undo) or **Export .cube** from the ⋯ menu; drag the handle to reorder; rename, delete (with undo) or **Export .cube** from the ⋯ menu
+- tap **Edit** to reorder or delete, and drag the handle to reorder; rename, delete (with undo) or **Export .cube** from the ⋯ menu
+- the gallery shows a sharp, larger example of every look on your own photo
 - **Import .cube** brings in 3D LUTs from Lightroom, Premiere, DaVinci Resolve or Final Cut. Any size works;
   they're resampled to 33³. An imported LUT is applied as-is, so the adaptive and skin options don't apply to it.
+  LUTs that go below black in the shadows are handled safely (no black specks in dark areas).
 - an exported `.cube` contains the colour grade only. Grain, vignette and glow are separate effects that a LUT
   can't express. It uses the portable version of the look, built with your skin-protection setting.
 
@@ -147,7 +154,7 @@ vignette and glow are separate shader passes on top.*
 - **Needs WebGL2:** Safari 15+ (iOS 15+), Chrome, Edge, Firefox. Exports are capped at the GPU's largest
   texture (usually 16384 px on recent phones), with a note when an image is scaled down.
 - **HEIC** opens natively in Safari. Other browsers use a bundled decoder, which is slower.
-- **iPhone live shots** come from the video stream (about 1920×1440); use **HI RES** for full resolution.
+- **iPhone live shots** come from the video stream (about 1920×1440); use **HD** for full resolution.
   Every iPhone browser uses Safari's engine, so Chrome there doesn't change this.
 - **Tap to focus** only where the browser exposes it (Chrome on Android). iPhone keeps continuous autofocus.
 - Frame rate in Camera depends on the device; it's built for 30 fps on a recent iPhone.
