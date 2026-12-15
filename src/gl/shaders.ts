@@ -11,7 +11,9 @@ void main() {
 
 const COLOR_FNS = /* glsl */ `
 vec3 toLinear(vec3 c) {
-  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+  // mix() evaluates both sides: keep pow's base non-negative, or a LUT value below -0.055 (adaptive
+  // and imported LUTs can dip below 0 in the shadows) gives NaN, which shows as black specks.
+  return mix(c / 12.92, pow(max((c + 0.055) / 1.055, 0.0), vec3(2.4)), step(0.04045, c));
 }
 vec3 toSrgb(vec3 c) {
   c = clamp(c, 0.0, 1.0);
