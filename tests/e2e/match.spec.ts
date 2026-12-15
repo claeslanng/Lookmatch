@@ -143,6 +143,21 @@ test('presets: a portrait and a city preset apply their look from the one look p
   await page.waitForFunction(() => window.__store.getState().reference?.id === 'preset-golden-hour' && !window.__store.getState().lutBusy);
 });
 
+test('Subtle looks: a recipe look applies as a fixed LUT, lifting black, and is what the photo is drawn with', async ({ page }) => {
+  await loadSample(page, 'sample-warm-film', 'night');
+  await page.getByTestId('look-strip').getByTestId('strip-preset-low-light').click();
+  await page.waitForFunction(() => { const s = window.__store.getState(); return s.reference?.id === 'preset-low-light' && !!s.reference.fixedLut && s.lut === s.reference.fixedLut; });
+  const ref = await page.evaluate(() => {
+    const s = window.__store.getState();
+    return { name: s.reference!.name, fixed: !!s.reference!.fixedLut, analysis: !!s.reference!.analysis, adaptive: s.params.adaptive, black: Array.from(s.lut!.data.slice(0, 3)) as number[] };
+  });
+  expect(ref).toMatchObject({ name: 'Low Light', fixed: true, analysis: false, adaptive: false });
+  // Black becomes a lifted, teal-leaning floor (green and blue above red), not 0.
+  expect(Math.min(...ref.black)).toBeGreaterThan(0.03);
+  expect(ref.black[2]).toBeGreaterThan(ref.black[0]);
+  await waitForLook(page);
+});
+
 test('night photo: auto exposure keeps it dark, manual override brightens it', async ({ page }) => {
   await loadSample(page, 'sample-warm-film', 'night');
   const auto = await canvasStats(page);

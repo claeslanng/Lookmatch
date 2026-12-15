@@ -304,3 +304,13 @@ service worker on first use).
   forces `regions: false` for the live look and the HD photo alike, and uses the single adaptive LUT.
 - Without a person in both images, or with *Smart regions* off, everything falls back to the single
   adaptive LUT.
+
+## Subtle looks (recipe LUTs)
+
+Eight built-in looks (Quiet Teal, Low Light, Warm Matte, Soft Gold, Fern Fade, Rose Fade, Cold Morning, Quiet
+Mono) aren't taken from a photo. Each is a short recipe in `src/recipes.ts`, built into a LUT by
+`src/engine/recipe.ts` and used as-is, like an imported `.cube`: no adaptive matching, so a dark webcam frame
+is never stretched towards a reference's brightness. The recipe is the one measured from the Subtle Classic
+LUT, in OKLab: a lifted, tinted black with the darkest tones squeezed into a near-flat floor (hides
+low-light noise), a steeper curve through face tones and a soft white, a teal-to-cream cast by lightness, hue
+moves that make skin richer and fade purples, and a soft chroma knee. Thumbnails: `npx tsx scripts/make-recipes.ts`.
