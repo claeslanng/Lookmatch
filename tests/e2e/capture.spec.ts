@@ -49,10 +49,11 @@ test('live camera with a look, A/B, grid, shutter and look carousel', async ({ p
   await openCapture(page);
   const bw = 'sample-bw-contrast';
 
-  // Live. This machine has no GPU: copying each 1920×1440 frame in software caps it near 9 fps.
-  // Phones do that copy on the GPU; 30 fps there needs checking on a real device.
+  // Live. This machine has no GPU: copying each 1920×1440 frame in software caps it near 9 fps,
+  // and the low-light clean-up (13 texture reads a pixel) brings software rendering to about 5.
+  // Phones do both on the GPU; 30 fps there needs checking on a real device.
   const fps = await page.evaluate(() => window.__captureFps!);
-  expect(fps).toBeGreaterThan(4);
+  expect(fps).toBeGreaterThan(3);
 
   // Nothing fits the screen badly.
   const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -227,22 +228,17 @@ test('camera remembers permission and restarts; controls fit one hand on a phone
   }
 });
 
-test('smart regions: person detection runs in a background worker and pauses at intensity 0', async ({ page }) => {
+test('smart regions are off in Capture: one whole-frame look, no person mask', async ({ page }) => {
   await openCapture(page);
   await pickSample(page, 'sample-bw-contrast');
-  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 100 } }));
-  type LM = { current: unknown; worker: unknown; lastMs: number; lastTs: number };
-  const lm = () => (window as unknown as { __liveMask: LM }).__liveMask;
-  // The sample's person is found in the background after the look is applied.
+  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 100, regions: true } }));
+  // The sample has a person, so Edit would use Smart regions; the camera doesn't.
   await page.waitForFunction(() => !!window.__store.getState().reference?.analysis?.regions, null, { timeout: 60_000 });
-  await page.waitForFunction(`(${lm})().current`, null, { timeout: 60_000 });
-  expect(await page.evaluate(`!!(${lm})().worker`)).toBe(true);
-  // The preview keeps running while detection works.
-  expect(await page.evaluate(() => window.__captureFps!)).toBeGreaterThan(4);
-  // Intensity 0: no new detection runs.
-  await page.evaluate(() => window.__store.setState({ params: { ...window.__store.getState().params, intensity: 0 } }));
-  await page.waitForTimeout(300);
-  const ts = await page.evaluate(`(${lm})().lastTs`);
-  await page.waitForTimeout(1000);
-  expect(await page.evaluate(`(${lm})().lastTs`)).toBe(ts);
+  await page.waitForTimeout(2500);
+  const r = await page.evaluate(() => {
+    const ren = (window as unknown as { __captureRenderer: { currentRegions: unknown; currentMask: unknown } }).__captureRenderer;
+    return { regions: ren.currentRegions, mask: ren.currentMask };
+  });
+  expect(r.regions).toBeNull();
+  expect(r.mask).toBeNull();
 });

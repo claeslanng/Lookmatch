@@ -83,11 +83,11 @@ vec3 cleanShadows(vec2 uv, vec3 c) {
   float sigma = 0.03 + 0.08 * y;
   float ySum = y, wSum = 1.0;
   vec3 cSum = c - y;
-  for (int ring = 0; ring < 3; ring++) {
-    float r = ring == 0 ? 2.0 : (ring == 1 ? 4.5 : 8.0);
-    float rw = ring == 0 ? 1.0 : (ring == 1 ? 0.8 : 0.6);
-    for (int k = 0; k < 8; k++) {
-      float a = float(k) * 0.785398 + float(ring) * 0.261799;
+  for (int ring = 0; ring < 2; ring++) {
+    float r = ring == 0 ? 2.5 : 6.5;
+    float rw = ring == 0 ? 1.0 : 0.7;
+    for (int k = 0; k < 6; k++) {
+      float a = float(k) * 1.047198 + float(ring) * 0.523599;
       vec3 s = srcAt(uv + vec2(cos(a), sin(a)) * r * uTexel);
       float ys = dot(s, W);
       float dy = (ys - y) / sigma;

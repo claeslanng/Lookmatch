@@ -1,6 +1,4 @@
-import type { LutData, RegionMask } from '../../engine/types';
-import { maskTexture, segmentImage } from '../../seg/segmenter';
-import { wantsRegions } from './liveLut';
+import type { LutData } from '../../engine/types';
 import type { Renderer, RenderParams } from '../../gl/Renderer';
 import { decodeImage, fitSize, resizeBitmap } from '../../io/decode';
 import { encodePixels, exportName } from '../../io/export';
@@ -35,15 +33,12 @@ async function grabStill(video: HTMLVideoElement): Promise<{ bmp: ImageBitmap; s
   return { bmp: await createImageBitmap(video), source: 'frame' };
 }
 
-/** Smart regions for a still: the background LUT and the person mask (or null for whole-frame). */
-export interface ShotRegions { background: LutData; mask: RegionMask }
-
 /**
  * Render a still through the renderer and encode it (plus the original if asked). 'as-shown'
  * keeps the LUTs, mask and any cross-fade the live preview is using right now, so the shot is
- * graded exactly like the frame on screen; otherwise the given LUT (and regions) are used.
+ * graded exactly like the frame on screen; otherwise the given LUT is used on the whole frame.
  */
-async function finish(renderer: Renderer, grade: { lut: LutData; regions: ShotRegions | null } | 'as-shown', params: RenderParams, bmp: ImageBitmap, origBlob: Blob | null, saveOriginal: boolean, source: Shot['source']): Promise<Shot> {
+async function finish(renderer: Renderer, grade: { lut: LutData } | 'as-shown', params: RenderParams, bmp: ImageBitmap, origBlob: Blob | null, saveOriginal: boolean, source: Shot['source']): Promise<Shot> {
   const look = get().reference?.name ?? 'look';
   let w = bmp.width, h = bmp.height;
   if (Math.max(w, h) > renderer.maxTextureSize) {
@@ -55,7 +50,7 @@ async function finish(renderer: Renderer, grade: { lut: LutData; regions: ShotRe
   if (grade === 'as-shown') {
     pixels = await renderer.renderFull(bmp, w, h, full);
   } else {
-    const { lut, regions } = grade;
+    const { lut } = grade;
     const shown = renderer.currentLut;
     const shownRegions = renderer.currentRegions;
     const shownMask = renderer.currentMask;
@@ -63,8 +58,8 @@ async function finish(renderer: Renderer, grade: { lut: LutData; regions: ShotRe
     // A photo from the camera app is already cleaned up by the phone; don't soften it again.
     renderer.denoise = 0;
     renderer.setLut(lut);
-    renderer.setRegions(regions ? { background: regions.background, skin: null } : null);
-    renderer.setMask(regions ? maskTexture(regions.mask) : null);
+    renderer.setRegions(null);
+    renderer.setMask(null);
     try {
       pixels = await renderer.renderFull(bmp, w, h, full);
     } finally {
@@ -144,8 +139,8 @@ export async function nativeOriginal(file: File): Promise<Shot> {
 }
 
 /**
- * Live shot: the camera frame on screen, graded with the renderer's live state (LUT, Smart
- * regions mask, cross-fade), so it comes out exactly as previewed.
+ * Live shot: the camera frame on screen, graded with the renderer's live state (LUT and
+ * cross-fade), so it comes out exactly as previewed.
  */
 export async function shootLive(renderer: Renderer, video: HTMLVideoElement, params: RenderParams, saveOriginal: boolean): Promise<Shot> {
   const { bmp, source } = await grabStill(video);
@@ -159,13 +154,12 @@ export async function shootLive(renderer: Renderer, video: HTMLVideoElement, par
 export async function gradeNativePhoto(renderer: Renderer, file: File, fallbackLut: LutData, params: RenderParams, saveOriginal: boolean): Promise<Shot> {
   const bmp = await decodeImage(file);
   const s = get();
+  // The camera uses the whole-frame look (no Smart regions), like the live preview.
+  const look = { ...s.params, regions: false };
   let lut = fallbackLut;
-  let regions: ShotRegions | null = null;
   const analysis = s.reference?.analysis;
   if (analysis) {
-    // Smart regions: find the person in this photo, at still-image quality (edge-refined).
-    const mask = wantsRegions(analysis, s.params) ? await segmentImage(bmp).catch(() => null) : null;
-    if (s.params.adaptive) {
+    if (look.adaptive) {
       const c = document.createElement('canvas');
       const k = 384 / Math.max(bmp.width, bmp.height);
       c.width = Math.round(bmp.width * k);
@@ -173,17 +167,11 @@ export async function gradeNativePhoto(renderer: Renderer, file: File, fallbackL
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(bmp, 0, 0, c.width, c.height);
       const px = ctx.getImageData(0, 0, c.width, c.height);
-      const source = await engine().analyzeSource({ data: px.data, width: c.width, height: c.height }, mask ?? undefined);
-      const r = mask && source.regions ? await engine().buildRegions(analysis, source, s.params, 'high') : null;
-      if (r && mask) {
-        lut = r.person;
-        regions = { background: r.background, mask };
-      } else {
-        lut = (await engine().buildAdaptive(analysis, source, s.params, 'high')).lut;
-      }
+      const source = await engine().analyzeSource({ data: px.data, width: c.width, height: c.height });
+      lut = (await engine().buildAdaptive(analysis, source, look, 'high')).lut;
     } else {
-      lut = await buildPortableFor(analysis, s.params);
+      lut = await buildPortableFor(analysis, look);
     }
   }
-  return finish(renderer, { lut, regions }, params, bmp, file, saveOriginal, 'native');
+  return finish(renderer, { lut }, params, bmp, file, saveOriginal, 'native');
 }
