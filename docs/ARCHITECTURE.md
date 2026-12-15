@@ -1,6 +1,13 @@
-# Lookmatch: architecture plan
+# How Lookmatch works
 
-Status: **stage 1 (engine) built**. Sections marked *Updated* reflect decisions made after the first review.
+The design of the colour engine, the renderer and the app around them. Back to the [README](../README.md).
+Sections marked *Updated* reflect decisions made after the first review.
+
+![Engine output: references (top), day photo matched (middle), night photo matched with auto exposure (bottom)](images/stage1-transfer.jpg)
+
+*Top: the four sample references. Middle: a neutral day photo matched to each. Bottom: a night photo
+matched with automatic exposure, so it keeps its night key but takes on the grade. LUT only; grain,
+vignette and glow are separate shader passes on top.*
 
 ---
 

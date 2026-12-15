@@ -2,6 +2,10 @@
 
 All notable changes to Lookmatch. Live at [lookmatch-seven.vercel.app](https://lookmatch-seven.vercel.app).
 
+## Unreleased
+
+- New README with fresh screenshots, a user guide in `docs/GUIDE.md`, and the MIT License.
+
 ## 1.1.0 (2026-12-15)
 
 ### Added
